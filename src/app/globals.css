@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-ocean-50: #eff9ff;
+  --color-ocean-100: #dff2ff;
+  --color-ocean-200: #b8e6ff;
+  --color-ocean-500: #0284c7;
+  --color-ocean-600: #0369a1;
+  --color-ocean-700: #075985;
+  --color-ocean-900: #0c2d48;
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  body {
+    @apply bg-slate-50 text-slate-900 antialiased;
+  }
+
+  input,
+  select,
+  textarea {
+    @apply focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-600;
+  }
+}
+
+.card {
+  @apply bg-white rounded-2xl border border-slate-200/80 shadow-xs;
+}
+
+.btn-primary {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-sky-700 active:bg-sky-800 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer;
+}
+
+.btn-secondary {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 border border-slate-300 shadow-xs transition hover:bg-slate-50 active:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer;
+}
+
+.btn-danger {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-rose-700 active:bg-rose-800 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer;
+}
+
+.input-field {
+  @apply w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition;
+}
+
+.label-field {
+  @apply block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5;
+}
