@@ -48,7 +48,8 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(redirectUrl);
   }
 
-  if (user && (pathname === "/login" || pathname === "/registro")) {
+  const hasErrorParam = request.nextUrl.searchParams.has("error");
+  if (user && !hasErrorParam && (pathname === "/login" || pathname === "/registro")) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/dashboard";
     redirectUrl.search = "";

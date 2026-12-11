@@ -114,9 +114,18 @@ export async function getAuthContext(): Promise<AuthContext | null> {
 export async function requireActiveStaff(
   allowedRoles?: UserRole[]
 ): Promise<AuthContext> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/login");
+  }
+
   const ctx = await getAuthContext();
   if (!ctx) {
-    redirect("/login");
+    redirect("/login?error=profile_unavailable");
   }
   if (!ctx.profile.is_active) {
     redirect("/pendiente");

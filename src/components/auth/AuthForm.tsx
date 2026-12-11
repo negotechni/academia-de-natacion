@@ -10,16 +10,18 @@ import { ToastBanner } from "@/components/ui/ToastBanner";
 export function AuthForm({
   mode,
   isInitialSetup,
+  initialError = null,
 }: {
   mode: "login" | "register";
   isInitialSetup: boolean;
+  initialError?: string | null;
 }) {
   const router = useRouter();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
   const [success, setSuccess] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
