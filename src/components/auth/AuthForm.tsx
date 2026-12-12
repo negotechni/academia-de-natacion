@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Lock, Mail, Waves } from "lucide-react";
+import { KeyRound, Lock, Mail, Waves } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ToastBanner } from "@/components/ui/ToastBanner";
 
@@ -20,14 +20,100 @@ export function AuthForm({
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [recoveryMode, setRecoveryMode] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [processingHash, setProcessingHash] = useState(false);
   const [error, setError] = useState<string | null>(initialError);
   const [success, setSuccess] = useState<string | null>(null);
+
+  // Capture Supabase implicit-flow invite/recovery hash fragments (#access_token=...&type=invite|recovery)
+  useEffect(() => {
+    let active = true;
+
+    async function processHashTokens() {
+      if (typeof window === "undefined") return;
+      const rawHash = window.location.hash;
+      if (!rawHash || rawHash.length < 2) return;
+
+      const params = new URLSearchParams(rawHash.slice(1));
+      const accessToken = params.get("access_token");
+      const refreshToken = params.get("refresh_token");
+      const hashType = params.get("type");
+      const hashError = params.get("error_description") || params.get("error");
+
+      if (hashError) {
+        window.history.replaceState(null, "", window.location.pathname);
+        if (!active) return;
+        setError(
+          `El enlace de invitación o acceso expiró o no es válido (${decodeURIComponent(hashError.replace(/\+/g, " "))}). Solicita un enlace nuevo abajo.`
+        );
+        return;
+      }
+
+      if (accessToken && refreshToken) {
+        if (!active) return;
+        setProcessingHash(true);
+        const supabase = createClient();
+        const { error: sessErr } = await supabase.auth.setSession({
+          access_token: accessToken,
+          refresh_token: refreshToken,
+        });
+        if (!active) return;
+        if (sessErr) {
+          setProcessingHash(false);
+          setError(
+            "No se pudo activar la sesión del enlace. Solicita un enlace nuevo."
+          );
+          return;
+        }
+        window.history.replaceState(null, "", window.location.pathname);
+        if (hashType === "invite" || hashType === "recovery") {
+          router.replace("/cambiar-contrasena");
+        } else {
+          router.replace("/");
+        }
+        router.refresh();
+      }
+    }
+
+    void processHashTokens();
+    return () => {
+      active = false;
+    };
+  }, [router]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setSuccess(null);
+
+    if (recoveryMode) {
+      if (!email.trim()) {
+        setError("Ingresa tu correo electrónico para enviarte el enlace.");
+        return;
+      }
+      setLoading(true);
+      try {
+        const supabase = createClient();
+        const redirectTo = `${window.location.origin}/auth/callback?next=/cambiar-contrasena`;
+        const { error: resetErr } = await supabase.auth.resetPasswordForEmail(
+          email.trim().toLowerCase(),
+          { redirectTo }
+        );
+        if (resetErr) {
+          setError(resetErr.message);
+          return;
+        }
+        setSuccess(
+          "Enlace enviado. Revisa tu correo (y carpeta de spam) para establecer tu contraseña y acceder."
+        );
+      } catch {
+        setError("No se pudo enviar el enlace. Intenta nuevamente.");
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
 
     if (!email.trim() || !password) {
       setError("Completa tu correo electrónico y contraseña.");
@@ -66,6 +152,7 @@ export function AuthForm({
           email: email.trim().toLowerCase(),
           password,
           options: {
+            emailRedirectTo: `${window.location.origin}/auth/callback`,
             data: { full_name: fullName.trim() },
           },
         });
@@ -80,7 +167,7 @@ export function AuthForm({
           setSuccess(
             isInitialSetup
               ? "Cuenta de administrador inicial creada. Revisa tu correo si la confirmación por email está activada, o inicia sesión."
-              : "Cuenta registrada correctamente. Revisa tu correo de confirmación y solicita a un administrador que active tu rol."
+              : "Cuenta registrada correctamente. Revisa tu correo de confirmación para activar tu acceso."
           );
         }
       }
@@ -103,134 +190,173 @@ export function AuthForm({
               Academia de Natación
             </h1>
             <p className="text-xs text-slate-500">
-              Sistema de administración diaria
+              Plataforma de administración diaria
             </p>
           </div>
         </div>
 
-        {isInitialSetup ? (
-          <div className="mt-5 rounded-2xl bg-sky-50 border border-sky-200 p-4 text-xs text-sky-900 leading-relaxed">
-            <strong>Configuración inicial detectada:</strong> aún no hay
-            usuarios registrados. La primera cuenta que se cree obtendrá
-            automáticamente el rol de <strong>Administrador</strong> activo.
+        {processingHash ? (
+          <div className="mt-6 rounded-2xl bg-sky-50 border border-sky-200 p-5 text-center space-y-2">
+            <p className="text-sm font-semibold text-sky-900">
+              Verificando tu enlace de invitación...
+            </p>
+            <p className="text-xs text-sky-700">
+              Te redirigiremos automáticamente en un momento.
+            </p>
           </div>
-        ) : null}
+        ) : (
+          <>
+            {isInitialSetup ? (
+              <div className="mt-5 rounded-2xl bg-sky-50 border border-sky-200 p-4 text-xs text-sky-900 leading-relaxed">
+                <strong>Configuración inicial detectada:</strong> aún no hay
+                usuarios registrados.
+              </div>
+            ) : null}
 
-        <h2 className="mt-6 text-lg font-bold text-slate-900">
-          {mode === "login"
-            ? "Iniciar sesión"
-            : isInitialSetup
-              ? "Crear administrador inicial"
-              : "Solicitar cuenta de personal"}
-        </h2>
-        <p className="mt-1 text-sm text-slate-500">
-          {mode === "login"
-            ? "Accede con tu correo y contraseña del personal."
-            : isInitialSetup
-              ? "Registra la cuenta principal para administrar la academia."
-              : "Al registrarte, un administrador activará tu cuenta y asignará tu rol."}
-        </p>
+            <h2 className="mt-6 text-lg font-bold text-slate-900">
+              {recoveryMode
+                ? "Establecer o restablecer contraseña"
+                : mode === "login"
+                  ? "Iniciar sesión"
+                  : "Crear cuenta de personal"}
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">
+              {recoveryMode
+                ? "Te enviaremos un enlace seguro a tu correo para definir tu contraseña."
+                : mode === "login"
+                  ? "Accede con tu correo y contraseña."
+                  : "Si recibiste una invitación de una academia, tu acceso se activará automáticamente."}
+            </p>
 
-        <div className="mt-5 space-y-3">
-          <ToastBanner type="error" message={error} onDismiss={() => setError(null)} />
-          <ToastBanner type="success" message={success} />
-        </div>
-
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          {mode === "register" ? (
-            <div>
-              <label htmlFor="fullName" className="label-field">
-                Nombre completo
-              </label>
-              <input
-                id="fullName"
-                type="text"
-                required
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder="Ej. María González"
-                className="input-field"
+            <div className="mt-5 space-y-3">
+              <ToastBanner
+                type="error"
+                message={error}
+                onDismiss={() => setError(null)}
               />
+              <ToastBanner type="success" message={success} />
             </div>
-          ) : null}
 
-          <div>
-            <label htmlFor="email" className="label-field">
-              Correo electrónico
-            </label>
-            <div className="relative">
-              <Mail className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                id="email"
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="personal@academia.com"
-                className="input-field pl-10"
-              />
-            </div>
-          </div>
+            <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+              {!recoveryMode && mode === "register" ? (
+                <div>
+                  <label htmlFor="fullName" className="label-field">
+                    Nombre completo
+                  </label>
+                  <input
+                    id="fullName"
+                    type="text"
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Ej. María González"
+                    className="input-field"
+                  />
+                </div>
+              ) : null}
 
-          <div>
-            <label htmlFor="password" className="label-field">
-              Contraseña
-            </label>
-            <div className="relative">
-              <Lock className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                id="password"
-                type="password"
-                required
-                minLength={6}
-                autoComplete={
-                  mode === "login" ? "current-password" : "new-password"
-                }
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Mínimo 6 caracteres"
-                className="input-field pl-10"
-              />
-            </div>
-          </div>
+              <div>
+                <label htmlFor="email" className="label-field">
+                  Correo electrónico
+                </label>
+                <div className="relative">
+                  <Mail className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    id="email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="personal@academia.com"
+                    className="input-field pl-10"
+                  />
+                </div>
+              </div>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="btn-primary w-full py-3"
-          >
-            {loading
-              ? "Procesando..."
-              : mode === "login"
-                ? "Entrar al sistema"
-                : "Crear cuenta"}
-          </button>
-        </form>
+              {!recoveryMode ? (
+                <div>
+                  <label htmlFor="password" className="label-field">
+                    Contraseña
+                  </label>
+                  <div className="relative">
+                    <Lock className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="password"
+                      type="password"
+                      required
+                      minLength={6}
+                      autoComplete={
+                        mode === "login" ? "current-password" : "new-password"
+                      }
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Mínimo 6 caracteres"
+                      className="input-field pl-10"
+                    />
+                  </div>
+                </div>
+              ) : null}
 
-        <div className="mt-6 text-center text-sm text-slate-600">
-          {mode === "login" ? (
-            <>
-              ¿No tienes cuenta todavía?{" "}
-              <Link
-                href="/registro"
-                className="font-semibold text-sky-700 hover:underline"
+              <button
+                type="submit"
+                disabled={loading}
+                className="btn-primary w-full py-3"
               >
-                {isInitialSetup ? "Crear administrador inicial" : "Registrarse"}
-              </Link>
-            </>
-          ) : (
-            <>
-              ¿Ya tienes cuenta?{" "}
-              <Link
-                href="/login"
-                className="font-semibold text-sky-700 hover:underline"
-              >
-                Iniciar sesión
-              </Link>
-            </>
-          )}
-        </div>
+                {loading
+                  ? "Procesando..."
+                  : recoveryMode
+                    ? "Enviar enlace a mi correo"
+                    : mode === "login"
+                      ? "Entrar al sistema"
+                      : "Crear cuenta"}
+              </button>
+            </form>
+
+            {mode === "login" ? (
+              <div className="mt-4 text-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRecoveryMode((prev) => !prev);
+                    setError(null);
+                    setSuccess(null);
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700 hover:underline cursor-pointer"
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  {recoveryMode
+                    ? "Volver a iniciar sesión con contraseña"
+                    : "¿Primera vez por invitación o olvidaste tu contraseña?"}
+                </button>
+              </div>
+            ) : null}
+
+            <div className="mt-5 pt-4 border-t border-slate-100 text-center text-sm text-slate-600">
+              {mode === "login" ? (
+                <>
+                  ¿No tienes cuenta todavía?{" "}
+                  <Link
+                    href="/registro"
+                    className="font-semibold text-sky-700 hover:underline"
+                  >
+                    Registrarse
+                  </Link>
+                </>
+              ) : (
+                <>
+                  ¿Ya tienes cuenta?{" "}
+                  <Link
+                    href="/login"
+                    className="font-semibold text-sky-700 hover:underline"
+                  >
+                    Iniciar sesión
+                  </Link>
+                </>
+              )}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
