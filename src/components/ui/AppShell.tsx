@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3,
+  Building2,
   CalendarDays,
   CheckSquare,
   CreditCard,
@@ -13,14 +14,16 @@ import {
   Menu,
   Package,
   Settings,
+  ShieldCheck,
   UserCog,
   Users,
   Waves,
   X,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { switchActiveAcademyAction } from "@/actions/instructors";
 import { cn, ROLE_LABELS } from "@/lib/format";
-import type { Profile, UserRole } from "@/lib/types";
+import type { Academy, Profile, UserRole } from "@/lib/types";
 import { StatusBadge } from "./StatusBadge";
 
 interface NavItem {
@@ -89,11 +92,17 @@ const NAV_ITEMS: NavItem[] = [
 
 export function AppShell({
   profile,
+  academyRole,
+  academy,
+  academies,
   academyName,
   hasDemoData,
   children,
 }: {
   profile: Profile;
+  academyRole: UserRole;
+  academy: Academy;
+  academies: Academy[];
   academyName: string;
   hasDemoData: boolean;
   children: React.ReactNode;
@@ -102,9 +111,10 @@ export function AppShell({
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [switching, setSwitching] = useState(false);
 
   const visibleItems = NAV_ITEMS.filter((item) =>
-    item.roles.includes(profile.role)
+    item.roles.includes(academyRole)
   );
 
   async function handleSignOut() {
@@ -115,21 +125,64 @@ export function AppShell({
     router.refresh();
   }
 
+  async function handleSwitchAcademy(nextId: string) {
+    if (nextId === academy.id) return;
+    setSwitching(true);
+    const res = await switchActiveAcademyAction(nextId);
+    setSwitching(false);
+    if (res.ok) {
+      router.push("/dashboard");
+      router.refresh();
+    }
+  }
+
   const sidebarContent = (
     <div className="flex h-full flex-col bg-[#0c2d48] text-slate-100">
-      <div className="flex items-center gap-3 px-5 py-5 border-b border-white/10">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/30">
-          <Waves className="h-5 w-5" />
+      <div className="px-5 py-5 border-b border-white/10 space-y-3">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/30">
+            <Waves className="h-5 w-5" />
+          </div>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-bold text-white leading-tight">
+              {academyName}
+            </p>
+            <p className="text-[11px] text-sky-200/80">Control diario</p>
+          </div>
         </div>
-        <div className="min-w-0">
-          <p className="truncate text-sm font-bold text-white leading-tight">
-            {academyName}
-          </p>
-          <p className="text-[11px] text-sky-200/80">Control diario</p>
-        </div>
+
+        {academies.length > 1 ? (
+          <div className="flex items-center gap-2 rounded-xl bg-white/10 px-2.5 py-1.5">
+            <Building2 className="h-3.5 w-3.5 text-sky-300 shrink-0" />
+            <select
+              value={academy.id}
+              disabled={switching}
+              onChange={(e) => handleSwitchAcademy(e.target.value)}
+              aria-label="Cambiar academia activa"
+              className="w-full bg-transparent text-xs font-semibold text-white focus:outline-none cursor-pointer"
+            >
+              {academies.map((a) => (
+                <option key={a.id} value={a.id} className="text-slate-900">
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
       </div>
 
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+        {profile.is_superadmin ? (
+          <Link
+            href="/superadmin"
+            onClick={() => setMobileOpen(false)}
+            className="mb-3 flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold bg-amber-400/15 text-amber-200 ring-1 ring-amber-400/30 hover:bg-amber-400/25 transition"
+          >
+            <ShieldCheck className="h-4.5 w-4.5 shrink-0 text-amber-300" />
+            <span className="truncate">Panel Superadmin</span>
+          </Link>
+        ) : null}
+
         {visibleItems.map((item) => {
           const Icon = item.icon;
           const active =
@@ -165,10 +218,15 @@ export function AppShell({
             {profile.full_name || profile.email}
           </p>
           <p className="truncate text-xs text-slate-300">{profile.email}</p>
-          <div className="mt-2">
+          <div className="mt-2 flex flex-wrap gap-1.5">
             <span className="inline-flex items-center rounded-md bg-sky-500/20 px-2 py-0.5 text-[11px] font-semibold text-sky-200 ring-1 ring-sky-400/30">
-              {ROLE_LABELS[profile.role]}
+              {ROLE_LABELS[academyRole]}
             </span>
+            {profile.is_superadmin ? (
+              <span className="inline-flex items-center rounded-md bg-amber-400/20 px-2 py-0.5 text-[11px] font-semibold text-amber-200 ring-1 ring-amber-400/30">
+                Superadmin
+              </span>
+            ) : null}
           </div>
         </div>
         <button
@@ -186,12 +244,10 @@ export function AppShell({
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-slate-50">
-      {/* Desktop Sidebar */}
       <aside className="hidden lg:fixed lg:inset-y-0 lg:flex lg:w-64 lg:flex-col z-30">
         {sidebarContent}
       </aside>
 
-      {/* Mobile Top Bar */}
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200 bg-white/95 backdrop-blur-xs px-4 py-3 lg:hidden">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
@@ -209,10 +265,9 @@ export function AppShell({
             </span>
           </div>
         </div>
-        <StatusBadge tone="sky">{ROLE_LABELS[profile.role]}</StatusBadge>
+        <StatusBadge tone="sky">{ROLE_LABELS[academyRole]}</StatusBadge>
       </header>
 
-      {/* Mobile Drawer */}
       {mobileOpen ? (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div
@@ -233,7 +288,6 @@ export function AppShell({
         </div>
       ) : null}
 
-      {/* Main Content */}
       <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
         {hasDemoData ? (
           <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
@@ -243,7 +297,7 @@ export function AppShell({
               etiqueta <span className="font-bold">[DEMO]</span> y separados de
               los datos reales.
             </span>
-            {profile.role === "admin" ? (
+            {academyRole === "admin" ? (
               <Link
                 href="/configuracion#demo"
                 className="font-semibold underline hover:text-amber-950"

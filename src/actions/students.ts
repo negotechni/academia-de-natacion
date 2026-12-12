@@ -89,12 +89,17 @@ export async function saveStudentAction(
     const { error } = await supabase
       .from("students")
       .update(payload)
-      .eq("id", studentId);
+      .eq("id", studentId)
+      .eq("academy_id", auth.ctx.academyId);
     if (error) return { ok: false, error: error.message };
   } else {
     const { data: inserted, error } = await supabase
       .from("students")
-      .insert({ ...payload, created_by: auth.ctx.userId })
+      .insert({
+        ...payload,
+        academy_id: auth.ctx.academyId,
+        created_by: auth.ctx.userId,
+      })
       .select("id")
       .single();
     if (error || !inserted) {
@@ -107,7 +112,8 @@ export async function saveStudentAction(
   const { data: existingGuardians } = await supabase
     .from("guardians")
     .select("id")
-    .eq("student_id", studentId);
+    .eq("student_id", studentId)
+    .eq("academy_id", auth.ctx.academyId);
 
   const keepIds = new Set(
     data.guardians.map((g) => g.id).filter(Boolean) as string[]
@@ -117,11 +123,16 @@ export async function saveStudentAction(
     .filter((id) => !keepIds.has(id));
 
   if (toDelete.length > 0) {
-    await supabase.from("guardians").delete().in("id", toDelete);
+    await supabase
+      .from("guardians")
+      .delete()
+      .in("id", toDelete)
+      .eq("academy_id", auth.ctx.academyId);
   }
 
   for (const g of data.guardians) {
     const gPayload = {
+      academy_id: auth.ctx.academyId,
       student_id: studentId,
       full_name: g.full_name,
       relationship: g.relationship,
@@ -131,7 +142,11 @@ export async function saveStudentAction(
       notes: g.notes || null,
     };
     if (g.id) {
-      await supabase.from("guardians").update(gPayload).eq("id", g.id);
+      await supabase
+        .from("guardians")
+        .update(gPayload)
+        .eq("id", g.id)
+        .eq("academy_id", auth.ctx.academyId);
     } else {
       await supabase.from("guardians").insert(gPayload);
     }
@@ -161,7 +176,8 @@ export async function toggleStudentStatusAction(
   const { error } = await supabase
     .from("students")
     .update({ status: nextStatus })
-    .eq("id", studentId);
+    .eq("id", studentId)
+    .eq("academy_id", auth.ctx.academyId);
 
   if (error) return { ok: false, error: error.message };
 

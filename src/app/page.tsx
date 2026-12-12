@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getAuthContext } from "@/lib/auth";
+import { getPlatformAuthContext } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -14,12 +14,27 @@ export default async function HomePage() {
     redirect("/login");
   }
 
-  const ctx = await getAuthContext();
+  const ctx = await getPlatformAuthContext();
   if (!ctx) {
     redirect("/login?error=profile_unavailable");
   }
-  if (!ctx.profile.is_active) {
-    redirect("/pendiente");
+  if (ctx.sessionRevoked) {
+    redirect("/login?error=session_revoked");
   }
-  redirect("/dashboard");
+  if (ctx.profile.platform_status === "suspended") {
+    redirect("/acceso-suspendido");
+  }
+  if (ctx.profile.must_change_password) {
+    redirect("/cambiar-contrasena");
+  }
+  if (ctx.profile.is_superadmin && !ctx.activeMembership) {
+    redirect("/superadmin");
+  }
+  if (ctx.activeMembership) {
+    redirect("/dashboard");
+  }
+  if (ctx.suspendedAcademy) {
+    redirect("/academia-suspendida");
+  }
+  redirect("/pendiente");
 }

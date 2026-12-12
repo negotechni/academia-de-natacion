@@ -1,15 +1,36 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import type { AcademySettings, Profile, UserRole } from "./types";
+import type {
+  Academy,
+  AcademyMembership,
+  AcademySettings,
+  Profile,
+  UserRole,
+} from "./types";
 
-export interface AuthContext {
+export interface PlatformAuthContext {
   userId: string;
   email: string;
   profile: Profile;
+  sessionRevoked: boolean;
+  memberships: (AcademyMembership & { academy: Academy })[];
+  activeMembership: (AcademyMembership & { academy: Academy }) | null;
+  suspendedAcademy: Academy | null;
+}
+
+export interface AcademyStaffContext {
+  userId: string;
+  email: string;
+  profile: Profile;
+  academy: Academy;
+  academyId: string;
+  role: UserRole;
+  membership: AcademyMembership & { academy: Academy };
+  memberships: (AcademyMembership & { academy: Academy })[];
   instructorId: string | null;
 }
 
-export const DEFAULT_SETTINGS: AcademySettings = {
+export const DEFAULT_SETTINGS: Omit<AcademySettings, "academy_id"> = {
   id: 1,
   academy_name: "Academia de Natación",
   academy_phone: "",
@@ -76,7 +97,21 @@ export const DEFAULT_SETTINGS: AcademySettings = {
   updated_at: new Date().toISOString(),
 };
 
-export async function getAuthContext(): Promise<AuthContext | null> {
+function decodeJwtIat(token: string | undefined): number | null {
+  if (!token) return null;
+  try {
+    const parts = token.split(".");
+    if (parts.length < 2) return null;
+    const payload = JSON.parse(
+      Buffer.from(parts[1], "base64url").toString("utf8")
+    ) as { iat?: number };
+    return typeof payload.iat === "number" ? payload.iat * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function getPlatformAuthContext(): Promise<PlatformAuthContext | null> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -84,92 +119,261 @@ export async function getAuthContext(): Promise<AuthContext | null> {
 
   if (!user) return null;
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .maybeSingle();
+  const [{ data: profileData }, { data: sessionData }] = await Promise.all([
+    supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
+    supabase.auth.getSession(),
+  ]);
 
-  if (!profile) return null;
+  if (!profileData) return null;
+  const profile = profileData as Profile;
+
+  // Check explicit session revocation timestamp against JWT issued-at / last_sign_in_at
+  let sessionRevoked = false;
+  if (profile.session_revoked_at) {
+    const revokedMs = new Date(profile.session_revoked_at).getTime();
+    const tokenIatMs = decodeJwtIat(sessionData.session?.access_token);
+    const lastSignInMs = user.last_sign_in_at
+      ? new Date(user.last_sign_in_at).getTime()
+      : null;
+    const referenceMs = Math.max(tokenIatMs ?? 0, lastSignInMs ?? 0);
+    if (referenceMs > 0 && referenceMs + 2000 < revokedMs) {
+      sessionRevoked = true;
+    }
+  }
+
+  const { data: membershipsData } = await supabase
+    .from("academy_memberships")
+    .select("*, academy:academies(*)")
+    .eq("profile_id", user.id)
+    .order("created_at", { ascending: true });
+
+  const allMemberships = (
+    (membershipsData ?? []) as Array<
+      AcademyMembership & { academy: Academy | Academy[] | null }
+    >
+  )
+    .map((m) => ({
+      ...m,
+      academy: Array.isArray(m.academy) ? m.academy[0] : m.academy,
+    }))
+    .filter((m): m is AcademyMembership & { academy: Academy } =>
+      Boolean(m.academy)
+    );
+
+  const activeMemberships = allMemberships.filter(
+    (m) => m.status === "active" && m.academy.status === "active"
+  );
+
+  const activeMembership =
+    activeMemberships.find(
+      (m) => m.academy_id === profile.active_academy_id
+    ) ??
+    activeMemberships[0] ??
+    null;
+
+  const suspendedMembership = allMemberships.find(
+    (m) =>
+      m.status === "active" &&
+      (m.academy.status === "suspended" || m.academy.status === "archived")
+  );
+
+  return {
+    userId: user.id,
+    email: user.email ?? profile.email,
+    profile,
+    sessionRevoked,
+    memberships: activeMemberships,
+    activeMembership,
+    suspendedAcademy: suspendedMembership?.academy ?? null,
+  };
+}
+
+export async function requireSuperadmin(): Promise<PlatformAuthContext> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) redirect("/login");
+
+  const ctx = await getPlatformAuthContext();
+  if (!ctx) redirect("/login?error=profile_unavailable");
+
+  if (ctx.sessionRevoked) {
+    redirect("/login?error=session_revoked");
+  }
+  if (ctx.profile.platform_status === "suspended") {
+    redirect("/acceso-suspendido");
+  }
+  if (ctx.profile.must_change_password) {
+    redirect("/cambiar-contrasena");
+  }
+  if (!ctx.profile.is_superadmin) {
+    redirect("/dashboard?acceso=denegado");
+  }
+  return ctx;
+}
+
+export async function verifySuperadminAction(): Promise<
+  { ok: true; ctx: PlatformAuthContext } | { ok: false; error: string }
+> {
+  const ctx = await getPlatformAuthContext();
+  if (!ctx) return { ok: false, error: "Tu sesión expiró. Inicia sesión nuevamente." };
+  if (ctx.sessionRevoked) {
+    return {
+      ok: false,
+      error: "Tu sesión fue revocada. Inicia sesión nuevamente.",
+    };
+  }
+  if (ctx.profile.platform_status === "suspended") {
+    return { ok: false, error: "Tu cuenta está suspendida." };
+  }
+  if (ctx.profile.must_change_password) {
+    return { ok: false, error: "Debes cambiar tu contraseña antes de continuar." };
+  }
+  if (!ctx.profile.is_superadmin) {
+    return {
+      ok: false,
+      error: "Acceso restringido únicamente al superadministrador global.",
+    };
+  }
+  return { ok: true, ctx };
+}
+
+export async function requireActiveStaff(
+  allowedRoles?: UserRole[]
+): Promise<AcademyStaffContext> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) redirect("/login");
+
+  const pctx = await getPlatformAuthContext();
+  if (!pctx) redirect("/login?error=profile_unavailable");
+
+  if (pctx.sessionRevoked) {
+    redirect("/login?error=session_revoked");
+  }
+  if (pctx.profile.platform_status === "suspended") {
+    redirect("/acceso-suspendido");
+  }
+  if (pctx.profile.must_change_password) {
+    redirect("/cambiar-contrasena");
+  }
+
+  if (!pctx.activeMembership) {
+    if (pctx.profile.is_superadmin) {
+      redirect("/superadmin");
+    }
+    if (pctx.suspendedAcademy) {
+      redirect("/academia-suspendida");
+    }
+    redirect("/pendiente");
+  }
+
+  const active = pctx.activeMembership;
+  if (allowedRoles && !allowedRoles.includes(active.role)) {
+    redirect("/dashboard?acceso=denegado");
+  }
 
   let instructorId: string | null = null;
-  if (profile.role === "instructor") {
+  if (active.role === "instructor") {
     const { data: inst } = await supabase
       .from("instructors")
       .select("id")
-      .eq("profile_id", user.id)
+      .eq("academy_id", active.academy_id)
+      .eq("profile_id", pctx.userId)
       .eq("is_active", true)
       .maybeSingle();
     instructorId = inst?.id ?? null;
   }
 
   return {
-    userId: user.id,
-    email: user.email ?? profile.email,
-    profile: profile as Profile,
+    userId: pctx.userId,
+    email: pctx.email,
+    profile: pctx.profile,
+    academy: active.academy,
+    academyId: active.academy_id,
+    role: active.role,
+    membership: active,
+    memberships: pctx.memberships,
     instructorId,
   };
 }
 
-export async function requireActiveStaff(
-  allowedRoles?: UserRole[]
-): Promise<AuthContext> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
-  }
-
-  const ctx = await getAuthContext();
-  if (!ctx) {
-    redirect("/login?error=profile_unavailable");
-  }
-  if (!ctx.profile.is_active) {
-    redirect("/pendiente");
-  }
-  if (allowedRoles && !allowedRoles.includes(ctx.profile.role)) {
-    redirect("/dashboard?acceso=denegado");
-  }
-  return ctx;
-}
-
 export async function verifyActionRole(
   allowedRoles: UserRole[]
-): Promise<{ ok: true; ctx: AuthContext } | { ok: false; error: string }> {
-  const ctx = await getAuthContext();
-  if (!ctx) {
+): Promise<
+  { ok: true; ctx: AcademyStaffContext } | { ok: false; error: string }
+> {
+  const pctx = await getPlatformAuthContext();
+  if (!pctx) {
     return { ok: false, error: "Tu sesión expiró. Inicia sesión nuevamente." };
   }
-  if (!ctx.profile.is_active) {
+  if (pctx.sessionRevoked) {
     return {
       ok: false,
-      error: "Tu cuenta está pendiente de activación por un administrador.",
+      error: "Tu sesión fue revocada por un administrador. Inicia sesión de nuevo.",
     };
   }
-  if (!allowedRoles.includes(ctx.profile.role)) {
+  if (pctx.profile.platform_status === "suspended") {
+    return { ok: false, error: "Tu cuenta está suspendida a nivel de plataforma." };
+  }
+  if (pctx.profile.must_change_password) {
+    return { ok: false, error: "Debes cambiar tu contraseña antes de continuar." };
+  }
+  if (!pctx.activeMembership) {
     return {
       ok: false,
-      error: "No tienes permisos suficientes para realizar esta acción.",
+      error: pctx.suspendedAcademy
+        ? "Tu academia se encuentra suspendida temporalmente."
+        : "No tienes acceso activo a ninguna academia.",
     };
   }
-  return { ok: true, ctx };
+
+  const active = pctx.activeMembership;
+  if (!allowedRoles.includes(active.role)) {
+    return {
+      ok: false,
+      error: "No tienes permisos suficientes en esta academia para realizar esta acción.",
+    };
+  }
+
+  return {
+    ok: true,
+    ctx: {
+      userId: pctx.userId,
+      email: pctx.email,
+      profile: pctx.profile,
+      academy: active.academy,
+      academyId: active.academy_id,
+      role: active.role,
+      membership: active,
+      memberships: pctx.memberships,
+      instructorId: null,
+    },
+  };
 }
 
-export async function getAcademySettings(): Promise<AcademySettings> {
+export async function getAcademySettings(
+  academyId: string
+): Promise<AcademySettings> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("academy_settings")
     .select("*")
-    .eq("id", 1)
+    .eq("academy_id", academyId)
     .maybeSingle();
 
-  if (!data) return DEFAULT_SETTINGS;
+  if (!data) {
+    return { ...DEFAULT_SETTINGS, academy_id: academyId };
+  }
   return {
     ...DEFAULT_SETTINGS,
     ...(data as Partial<AcademySettings>),
+    academy_id: academyId,
     attendance_deduction_rules: {
       ...DEFAULT_SETTINGS.attendance_deduction_rules,
       ...((data.attendance_deduction_rules ??

@@ -58,10 +58,13 @@ export async function savePackageAction(
     const { error } = await supabase
       .from("packages")
       .update(payload)
-      .eq("id", d.id);
+      .eq("id", d.id)
+      .eq("academy_id", auth.ctx.academyId);
     if (error) return { ok: false, error: error.message };
   } else {
-    const { error } = await supabase.from("packages").insert(payload);
+    const { error } = await supabase
+      .from("packages")
+      .insert({ ...payload, academy_id: auth.ctx.academyId });
     if (error) return { ok: false, error: error.message };
   }
 

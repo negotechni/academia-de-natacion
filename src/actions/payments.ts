@@ -36,7 +36,7 @@ export async function savePaymentAction(
 
   const d = parsed.data;
   const [settings, supabase] = await Promise.all([
-    getAcademySettings(),
+    getAcademySettings(auth.ctx.academyId),
     createClient(),
   ]);
 
@@ -56,12 +56,17 @@ export async function savePaymentAction(
     const { error } = await supabase
       .from("payments")
       .update(payload)
-      .eq("id", d.id);
+      .eq("id", d.id)
+      .eq("academy_id", auth.ctx.academyId);
     if (error) return { ok: false, error: error.message };
   } else {
     const { error } = await supabase
       .from("payments")
-      .insert({ ...payload, recorded_by: auth.ctx.userId });
+      .insert({
+        ...payload,
+        academy_id: auth.ctx.academyId,
+        recorded_by: auth.ctx.userId,
+      });
     if (error) return { ok: false, error: error.message };
   }
 
@@ -89,7 +94,8 @@ export async function updatePaymentStatusAction(
   const { error } = await supabase
     .from("payments")
     .update({ status })
-    .eq("id", paymentId);
+    .eq("id", paymentId)
+    .eq("academy_id", auth.ctx.academyId);
 
   if (error) return { ok: false, error: error.message };
 

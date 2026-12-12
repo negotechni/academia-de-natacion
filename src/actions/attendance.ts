@@ -68,7 +68,7 @@ export async function saveClassAttendanceBatchAction(input: {
       p_status: entry.status,
       p_notes: entry.notes || null,
       p_custom_minutes:
-        auth.ctx.profile.role === "instructor"
+        auth.ctx.role === "instructor"
           ? null
           : entry.custom_minutes ?? null,
     });
@@ -85,12 +85,13 @@ export async function saveClassAttendanceBatchAction(input: {
   if (
     parsed.data.mark_class_completed &&
     errors.length === 0 &&
-    auth.ctx.profile.role !== "instructor"
+    auth.ctx.role !== "instructor"
   ) {
     await supabase
       .from("classes")
       .update({ status: "completed" })
-      .eq("id", parsed.data.class_id);
+      .eq("id", parsed.data.class_id)
+      .eq("academy_id", auth.ctx.academyId);
   }
 
   revalidatePath("/asistencia");

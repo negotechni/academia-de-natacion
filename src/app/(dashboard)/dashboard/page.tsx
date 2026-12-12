@@ -34,12 +34,12 @@ export default async function DashboardPage({
 }) {
   const params = await searchParams;
   const ctx = await requireActiveStaff();
-  const settings = await getAcademySettings();
+  const settings = await getAcademySettings(ctx.academyId);
   const supabase = await createClient();
   const today = todayISO();
   const monthStart = firstDayOfMonthISO();
   const expiringLimit = addDaysISO(today, settings.expiring_soon_days);
-  const canSeeFinance = ctx.profile.role !== "instructor";
+  const canSeeFinance = ctx.role !== "instructor";
 
   const [
     todayClassesRes,
@@ -191,7 +191,7 @@ export default async function DashboardPage({
             {todayClasses.length}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            {ctx.profile.role === "instructor"
+            {ctx.role === "instructor"
               ? "Sesiones asignadas a ti hoy"
               : "Sesiones activas programadas"}
           </p>

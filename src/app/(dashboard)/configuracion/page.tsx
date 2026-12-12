@@ -7,19 +7,20 @@ export const dynamic = "force-dynamic";
 export default async function SettingsPage() {
   const ctx = await requireActiveStaff(["admin", "reception"]);
   const [settings, supabase] = await Promise.all([
-    getAcademySettings(),
+    getAcademySettings(ctx.academyId),
     createClient(),
   ]);
 
   const { count } = await supabase
     .from("students")
     .select("id", { count: "exact", head: true })
+    .eq("academy_id", ctx.academyId)
     .eq("is_demo", true);
 
   return (
     <SettingsClient
       settings={settings}
-      role={ctx.profile.role}
+      role={ctx.role}
       hasDemoData={(count ?? 0) > 0}
     />
   );

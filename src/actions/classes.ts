@@ -77,11 +77,13 @@ export async function saveClassAction(input: ClassInput): Promise<ActionResult> 
         notes: d.notes || null,
         ...(d.mark_as_exception ? { is_exception: true } : {}),
       })
-      .eq("id", d.id);
+      .eq("id", d.id)
+      .eq("academy_id", auth.ctx.academyId);
 
     if (error) return { ok: false, error: error.message };
   } else {
     const { error } = await supabase.from("classes").insert({
+      academy_id: auth.ctx.academyId,
       title: d.title,
       class_date: d.class_date,
       start_time: d.start_time,
@@ -156,6 +158,7 @@ export async function createRecurrenceAndGenerateAction(
   const { data: rule, error: ruleErr } = await supabase
     .from("class_recurrence_rules")
     .insert({
+      academy_id: auth.ctx.academyId,
       title: d.title,
       instructor_id: d.instructor_id || null,
       level_code: d.level_code,

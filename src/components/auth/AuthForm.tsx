@@ -59,7 +59,7 @@ export function AuthForm({
           );
           return;
         }
-        router.push("/dashboard");
+        router.push("/");
         router.refresh();
       } else {
         const { data, error: signUpError } = await supabase.auth.signUp({
@@ -74,7 +74,7 @@ export function AuthForm({
           return;
         }
         if (data.session) {
-          router.push("/dashboard");
+          router.push("/");
           router.refresh();
         } else {
           setSuccess(

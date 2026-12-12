@@ -42,15 +42,16 @@ export default async function StudentDetailPage({
   const { id } = await params;
   const ctx = await requireActiveStaff();
   const [settings, supabase] = await Promise.all([
-    getAcademySettings(),
+    getAcademySettings(ctx.academyId),
     createClient(),
   ]);
-  const canSeeFinance = ctx.profile.role !== "instructor";
+  const canSeeFinance = ctx.role !== "instructor";
 
   const { data: studentData } = await supabase
     .from("students")
     .select("*, guardians(*)")
     .eq("id", id)
+    .eq("academy_id", ctx.academyId)
     .maybeSingle();
 
   if (!studentData) {

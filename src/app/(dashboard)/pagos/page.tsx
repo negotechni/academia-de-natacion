@@ -6,9 +6,9 @@ import { PaymentsClient } from "@/components/payments/PaymentsClient";
 export const dynamic = "force-dynamic";
 
 export default async function PaymentsPage() {
-  await requireActiveStaff(["admin", "reception"]);
+  const ctx = await requireActiveStaff(["admin", "reception"]);
   const [settings, supabase] = await Promise.all([
-    getAcademySettings(),
+    getAcademySettings(ctx.academyId),
     createClient(),
   ]);
 

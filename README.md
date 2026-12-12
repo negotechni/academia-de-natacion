@@ -1,117 +1,136 @@
-# Academia de Natación — Sistema Web de Administración
+# Academia de Natación — Plataforma Multi-Academia y Superadministración
 
-Aplicación web full-stack en español, adaptable a computadora, tablet y celular, para la operación diaria de una academia de natación. Construida con **Next.js 16 (App Router, TypeScript)**, **Tailwind CSS v4** y **Supabase (Auth, PostgreSQL 17, RLS y funciones RPC transaccionales)**, lista para despliegue en **Vercel**.
+Aplicación web full-stack en español, adaptable a computadora, tablet y celular, para operar **múltiples academias de natación independientes** sobre una misma plataforma con aislamiento estricto por academia y un **Panel Global de Superadministración** exclusivo para `negotechni@gmail.com`.
+
+Construida con **Next.js 16 (App Router, TypeScript)**, **Tailwind CSS v4** y **Supabase (Auth, PostgreSQL 17, RLS multi-academia y funciones RPC transaccionales)**, desplegada en **Vercel**.
+
+---
+
+## Arquitectura Multi-Academia y Roles
+
+La plataforma separa estrictamente el **rol global de superadministrador** de los **roles internos de cada academia**:
+
+| Nivel | Rol | Alcance |
+| --- | --- | --- |
+| **Plataforma (Global)** | `Superadmin` (`profiles.is_superadmin = true`) | Acceso exclusivo a `/superadmin`. Crea/edita/suspende/archiva academias, invita o crea usuarios con rol en una academia, suspende cuentas globales, revoca sesiones y consulta la auditoría inmutable. |
+| **Academia** | `Administrador` (`academy_memberships.role = 'admin'`) | Gestiona exclusivamente su propia academia (`academy_id`): alumnos, paquetes, clases, asistencia, instructores, pagos, reportes, configuración y miembros de esa academia. Nunca puede ver ni modificar otra academia ni entrar a `/superadmin`. |
+| **Academia** | `Recepción` (`academy_memberships.role = 'reception'`) | Operación diaria dentro de su academia: alumnos, paquetes, clases, inscripciones, asistencia, pagos y reportes. |
+| **Academia** | `Instructor` (`academy_memberships.role = 'instructor'`) | Acceso limitado a sus propias clases asignadas, alumnos inscritos y pase de lista dentro de su academia. |
+
+### Aislamiento de datos
+- Todas las tablas operativas (`academy_settings`, `students`, `guardians`, `instructors`, `packages`, `student_packages`, `balance_movements`, `class_recurrence_rules`, `classes`, `class_enrollments`, `attendances`, `payments`) tienen columna `academy_id NOT NULL`.
+- Las políticas **Row Level Security (RLS)** en Supabase y todas las funciones RPC / Server Actions validan `academy_id = public.current_academy_id()` y el estado activo de la academia y del usuario.
+- Al **suspender** una academia, el acceso de sus usuarios queda bloqueado inmediatamente tanto en RLS como en el servidor (`/academia-suspendida`), conservando 100% de sus datos e historial intactos.
+- Los usuarios que pertenezcan a varias academias activas disponen de un selector de academia en la barra lateral (`switch_active_academy`).
 
 ---
 
 ## Funcionalidades implementadas
 
-- **Panel Principal (`/dashboard`)**: resumen del día y del mes con clases programadas para hoy, asistencias vs. ausencias, alumnos activos, ingresos cobrados del mes, alertas de saldo bajo y paquetes próximos a vencer (con procesamiento de paquetes vencidos).
-- **Alumnos y Responsables (`/alumnos` y `/alumnos/[id]`)**: alta, edición, búsqueda, filtros por estado/nivel/saldo bajo, registro de uno o más responsables para alumnos menores de edad, ficha integral con historial y desactivación segura sin borrar registros históricos.
-- **Paquetes y Saldo de Clases (`/paquetes`)**: catálogo de paquetes (minutos/horas, precio opcional, vigencia opcional), asignación a alumnos con registro opcional de pago, ajustes/devoluciones/vencimientos manuales auditados y un **historial inmutable de movimientos de saldo** (`balance_movements`).
-- **Horarios y Clases (`/clases`)**: vistas de **calendario semanal** y **lista**, filtros por fecha, instructor, nivel y estado, prevención de horarios inválidos y traslapes del mismo instructor, control atómico de cupo en inscripciones/cancelaciones, y **reglas de recurrencia semanal** con generación sin duplicados y edición de excepciones.
-- **Control de Asistencia (`/asistencia`)**: pase de lista por clase con estados configurables (`Presente`, `Tarde`, `Ausente`, `Cancelación a tiempo`, `Cancelación tardía`, `Justificada`), cálculo automático de minutos a descontar según reglas centralizadas, protección contra doble cobro al volver a guardar, y registro automático de ajuste o devolución cuando se corrige una asistencia previa.
-- **Instructores y Usuarios (`/instructores`)**: administración de instructores (especialidades, disponibilidad semanal, clases asignadas y vinculación con cuenta de usuario) y gestión de permisos con **Supabase Auth** por rol (`Administrador`, `Recepción`, `Instructor`).
-- **Pagos Manuales (`/pagos`)**: registro manual de pagos asociados a alumnos y paquetes (sin pasarela de cobro en línea), con fecha, monto, método, estado (`Pagado`, `Pendiente`, `Cancelado`, `Reembolsado`) y referencia opcional.
-- **Reportes y Exportación CSV (`/reportes`)**: reportes filtrables por rango de fechas para asistencias, saldos, paquetes asignados, pagos registrados y actividad por instructor, con descarga directa a **CSV (UTF-8 con BOM)** compatible con Excel.
-- **Configuración Centralizada (`/configuracion`)**: datos de la academia, duración predeterminada, moneda, zona horaria, umbral de saldo bajo, días de aviso de vencimiento, política de cancelación, permiso de saldo negativo, reglas de consumo por estado de asistencia, niveles de natación y gestión de **datos de demostración aislados** (`is_demo = true`).
+### Consola Global de Superadministración (`/superadmin`)
+- **Academias**: crear y editar academias (con administrador inicial opcional), métricas agregadas por academia, suspender/reactivar con motivo obligatorio, **archivar (eliminación lógica preferente)** para preservar el historial y eliminación física permitida únicamente si la academia está completamente vacía (con doble confirmación por slug).
+- **Usuarios y accesos**: consultar usuarios de toda la plataforma, estado global (`Activo`/`Suspendido`), membresías por academia, asignar o editar roles por academia, suspender/reactivar usuario globalmente y **revocar sesiones activas**.
+- **Invitaciones y creación de usuarios**: invitar usuarios por correo con rol preasignado a una academia o crear perfil con contraseña temporal (exigiendo cambio obligatorio al primer acceso en `/cambiar-contrasena`).
+- **Auditoría administrativa inmutable (`platform_audit_logs`)**: historial protegido por trigger contra edición/eliminación que registra quién hizo cada acción, qué cambió (`antes`/`después`), motivo y fecha, con filtros y exportación a CSV.
+- **Protecciones de integridad**: impide dejar una academia activa sin al menos un administrador activo, impide suspender o degradar al último superadmin activo e impide la auto-suspensión accidental.
+
+### Módulos operativos por academia
+- **Panel Principal (`/dashboard`)**: clases hoy, asistencias vs. ausencias, alumnos activos, ingresos del mes, alertas de saldo bajo y paquetes próximos a vencer.
+- **Alumnos y Responsables (`/alumnos` y `/alumnos/[id]`)**: CRUD, responsables para menores de edad, ficha integral e historial conservado al desactivar.
+- **Paquetes y Saldo de Clases (`/paquetes`)**: catálogo, asignación con pago manual opcional, ajustes auditados y libro mayor inmutable (`balance_movements`).
+- **Horarios y Clases (`/clases`)**: calendario semanal, vista lista, recurrencia semanal sin duplicados, excepciones e inscripciones con bloqueo atómico de cupo.
+- **Asistencia (`/asistencia`)**: pase de lista conectado a reglas configurables de consumo, idempotente (sin doble cobro) y con ajustes/devoluciones auditadas al corregir.
+- **Instructores y Usuarios (`/instructores`)**: gestión de instructores, miembros e invitaciones acotadas a la academia actual.
+- **Pagos Manuales (`/pagos`)**, **Reportes con exportación CSV (`/reportes`)** y **Configuración centralizada con datos demo aislados (`/configuracion`)**.
 
 ---
 
-## Supuestos de negocio configurables
+## Aprovisionamiento seguro del Superadmin inicial (`negotechni@gmail.com`)
 
-Todas estas reglas se centralizan en la tabla `academy_settings` y pueden ajustarse desde `/configuracion`:
+**Nunca se incluyen contraseñas en el código, migraciones, repositorio ni registros.** El trigger `handle_new_user()` reconoce automáticamente a `negotechni@gmail.com` como superadministrador global al crearse su cuenta en Supabase Auth.
 
-| Regla | Valor predeterminado | Configurable |
-| --- | --- | --- |
-| Duración estándar de clase | 60 minutos | Sí |
-| Umbral de alerta de saldo bajo | 120 minutos (2 horas) | Sí |
-| Ventana de alerta de paquetes por vencer | 7 días | Sí |
-| Anticipación mínima para cancelación sin cobro | 12 horas | Sí |
-| Permitir saldo negativo | No (bloquea descuento si no hay saldo suficiente) | Sí |
-| Consumo por estado de asistencia | Descuenta 100% en Presente, Tarde, Ausente y Cancelación tardía; 0% en Cancelación a tiempo y Justificada | Sí (porcentaje y activación por estado) |
-| Moneda y zona horaria | `USD` y `America/Mexico_City` | Sí |
-| Primer usuario registrado | Se activa automáticamente como `admin`; registros posteriores quedan inactivos como `instructor` hasta que un administrador los active y asigne su rol | Controlado en trigger SQL |
+Puedes aprovisionarlo de forma segura por cualquiera de estas **3 vías**:
+
+### Opción 1 (Recomendada y directa): Invitación desde Supabase Dashboard
+1. Entra a **Supabase Dashboard → Authentication → Users → Add user → Invite user**.
+2. Ingresa `negotechni@gmail.com` y envía la invitación.
+3. En **Authentication → URL Configuration**, asegúrate de tener:
+   - **Site URL**: `https://academia-de-natacion.vercel.app`
+   - **Redirect URLs**: `https://academia-de-natacion.vercel.app/auth/callback`
+4. Al abrir el enlace de invitación, el usuario establece su propia contraseña y entra directamente a `/superadmin`.
+
+### Opción 2: Endpoint protegido de aprovisionamiento (`POST /api/superadmin/bootstrap`)
+1. Configura en **Vercel → Settings → Environment Variables** (como variables secretas solo de servidor, sin prefijo `NEXT_PUBLIC_`):
+   - `SUPABASE_SERVICE_ROLE_KEY` (clave `service_role` / `sb_secret_...` de Supabase)
+   - `SUPERADMIN_BOOTSTRAP_SECRET` (cadena aleatoria segura de al menos 24 caracteres)
+2. Ejecuta una única solicitud HTTPS autenticada:
+   ```bash
+   curl -X POST https://academia-de-natacion.vercel.app/api/superadmin/bootstrap \
+     -H "Authorization: Bearer TU_SUPERADMIN_BOOTSTRAP_SECRET"
+   ```
+3. Esto enviará un correo oficial de invitación de Supabase Auth a `negotechni@gmail.com` y marcará `must_change_password = true` para exigir el establecimiento de contraseña en `/cambiar-contrasena`.
+
+### Opción 3: Registro verificado por correo en `/registro`
+1. Con confirmación de correo habilitada en Supabase Auth, registra `negotechni@gmail.com` en `https://academia-de-natacion.vercel.app/registro`.
+2. Confirma el correo desde la bandeja de entrada de `negotechni@gmail.com` e inicia sesión.
 
 ---
 
-## Requisitos previos
+## Cómo administrar el acceso de cada academia
 
-- Node.js 20 o superior (`npm` 10+)
-- Un proyecto de **Supabase** (PostgreSQL + Auth)
-- Cuenta de **Vercel** para despliegue en producción
+1. **Desde `/superadmin`**:
+   - Crea una academia nueva e indica opcionalmente el correo de su **Administrador inicial**.
+   - Si `SUPABASE_SERVICE_ROLE_KEY` está configurada en Vercel, Supabase enviará el correo de invitación automáticamente (y también habilita la creación con contraseña temporal que exige cambio obligatorio en `/cambiar-contrasena` y el cierre inmediato global de sesiones).
+   - Si no has configurado `SUPABASE_SERVICE_ROLE_KEY`, la invitación queda preautorizada en `academy_invitations`: en cuanto el usuario se registre en `/registro` con ese correo, quedará vinculado y activo automáticamente en su academia con el rol asignado.
+   - Para bloquear una academia sin perder datos, pulsa **Suspender** (con motivo auditado). Para retirarla conservando el historial, pulsa **Archivar**.
+2. **Desde cada academia (`/instructores → Usuarios de esta Academia`)**:
+   - El administrador de una academia puede invitar personal (`Recepción`, `Instructor`, `Administrador`) y cambiar roles o suspender miembros **únicamente dentro de su propia academia**.
 
 ---
 
 ## Variables de entorno
 
-Copia `.env.example` a `.env.local` para desarrollo local y configura las mismas variables en Vercel. **Nunca subas claves reales ni la clave `service_role` al repositorio ni al cliente.**
+Copia `.env.example` a `.env.local` para desarrollo local y configúralas en Vercel:
 
 ```env
-NEXT_PUBLIC_SUPABASE_URL=https://tu-proyecto.supabase.co
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
-NEXT_PUBLIC_APP_URL=http://localhost:3000
+# Públicas (cliente y servidor)
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+NEXT_PUBLIC_APP_URL=https://academia-de-natacion.vercel.app
+
+# Exclusivas de servidor (NUNCA en cliente ni en Git)
+SUPABASE_SERVICE_ROLE_KEY=
+SUPERADMIN_BOOTSTRAP_SECRET=
 ```
 
-> Nota: El cliente acepta `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (recomendada) o, por compatibilidad, `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+---
+
+## Migraciones SQL versionadas (`supabase/migrations/`)
+
+1. `202612110001_initial_schema.sql` — Esquema inicial, triggers de horario e inmutabilidad de saldo.
+2. `202612110002_rls_policies.sql` — Políticas RLS iniciales.
+3. `202612110003_business_rpcs.sql` — RPCs transaccionales de operación diaria.
+4. `202612110004_demo_data_rpcs.sql` — Carga/limpieza aislada de datos `[DEMO]`.
+5. `202612110005_harden_rpc_grants.sql` — Restricción de permisos `EXECUTE` en RPCs.
+6. `202612110006_grant_table_privileges.sql` — Permisos base `GRANT` para el rol `authenticated`.
+7. `202612120001_multi_tenant_schema.sql` — Tablas `academies`, `academy_memberships`, `academy_invitations`, `platform_audit_logs`, extensión de `profiles`, `academy_id` en todas las tablas operativas y migración sin pérdida de datos existentes.
+8. `202612120002_multi_tenant_rls.sql` — Políticas RLS estrictamente aisladas por `academy_id` y separación del rol global `is_superadmin()`.
+9. `202612120003_multi_tenant_rpcs.sql` — RPCs operativas acotadas por academia + RPCs auditadas de superadministración.
 
 ---
 
-## Migraciones de base de datos (Supabase)
-
-Las migraciones SQL versionadas se encuentran en [`supabase/migrations/`](./supabase/migrations):
-
-1. `202612110001_initial_schema.sql` — Tablas principales, restricciones, índices, prevención de traslapes de horario, protección contra escalación de rol e inmutabilidad del historial de saldo.
-2. `202612110002_rls_policies.sql` — Funciones auxiliares y políticas **Row Level Security (RLS)** en todas las tablas según rol (`admin`, `reception`, `instructor`).
-3. `202612110003_business_rpcs.sql` — Funciones transaccionales atómicas (`assign_package_to_student`, `adjust_student_balance`, `process_expired_packages`, `enroll_student_in_class`, `cancel_class_enrollment`, `generate_recurring_classes`, `record_attendance`).
-4. `202612110004_demo_data_rpcs.sql` — Funciones exclusivas de administrador `seed_demo_data()` y `clear_demo_data()` con etiqueta `is_demo = true`.
-5. `202612110005_harden_rpc_grants.sql` — Revocación de permisos `EXECUTE` al rol `anon`/`PUBLIC` en funciones `SECURITY DEFINER`.
-
-Si necesitas aplicarlas manualmente en otro proyecto de Supabase, ejecútalas en orden desde el **SQL Editor** de Supabase o mediante Supabase CLI (`supabase db push`).
-
----
-
-## Ejecución local
+## Desarrollo local y despliegue
 
 ```bash
-# 1. Instalar dependencias
 npm install
-
-# 2. Configurar variables de entorno locales
 cp .env.example .env.local
-# Edita .env.local con la URL y clave pública de tu proyecto Supabase
-
-# 3. Iniciar servidor de desarrollo
 npm run dev
 ```
 
-Abre `http://localhost:3000`:
-
-1. Si la base de datos aún no tiene usuarios, ve a **`/registro`** para crear la cuenta del **Administrador inicial** (se activa automáticamente).
-2. En Supabase Dashboard → **Authentication → URL Configuration**, agrega `http://localhost:3000/auth/callback` (y en producción `https://tu-dominio.vercel.app/auth/callback`) como Redirect URL.
-3. Si deseas probar la aplicación con ejemplos realistas sin mezclarlos con datos reales, entra a **Configuración → Datos de demostración aislados** y pulsa **Cargar datos de demostración**. Podrás eliminarlos con un clic cuando termines.
-
----
-
-## Scripts disponibles
+Verificaciones antes de desplegar:
 
 ```bash
-npm run dev        # Servidor de desarrollo
-npm run typecheck  # Verificación estricta de TypeScript (tsc --noEmit)
-npm run lint       # Verificación ESLint
-npm run build      # Compilación optimizada de producción
-npm run start      # Servidor de producción local
+npm run typecheck
+npm run lint
+npm run build
 ```
-
----
-
-## Despliegue en Vercel
-
-1. Sube este repositorio a GitHub (`https://github.com/negotechni/academia-de-natacion.git`).
-2. En [Vercel](https://vercel.com/new), importa el repositorio `negotechni/academia-de-natacion` (el framework Next.js se detecta automáticamente junto con `vercel.json`).
-3. En **Project Settings → Environment Variables**, agrega:
-   - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
-   - `NEXT_PUBLIC_APP_URL` (la URL final de tu proyecto en Vercel, por ejemplo `https://academia-de-natacion.vercel.app`)
-4. Haz clic en **Deploy**.
-5. Una vez desplegado, añade `https://tu-dominio.vercel.app/auth/callback` en **Supabase → Authentication → URL Configuration → Redirect URLs** y actualiza el **Site URL**.

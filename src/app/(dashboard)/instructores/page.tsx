@@ -1,6 +1,11 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireActiveStaff } from "@/lib/auth";
-import type { Instructor, Profile } from "@/lib/types";
+import type {
+  AcademyInvitation,
+  AcademyMembership,
+  Instructor,
+  Profile,
+} from "@/lib/types";
 import { InstructorsClient } from "@/components/instructors/InstructorsClient";
 
 export const dynamic = "force-dynamic";
@@ -9,21 +14,33 @@ export default async function InstructorsPage() {
   const ctx = await requireActiveStaff(["admin", "reception"]);
   const supabase = await createClient();
 
-  const [instructorsRes, profilesRes, classesRes] = await Promise.all([
-    supabase
-      .from("instructors")
-      .select("*")
-      .order("is_active", { ascending: false })
-      .order("full_name", { ascending: true }),
-    supabase
-      .from("profiles")
-      .select("*")
-      .order("created_at", { ascending: true }),
-    supabase
-      .from("classes")
-      .select("instructor_id")
-      .neq("status", "cancelled"),
-  ]);
+  const [instructorsRes, membershipsRes, invitationsRes, classesRes] =
+    await Promise.all([
+      supabase
+        .from("instructors")
+        .select("*")
+        .eq("academy_id", ctx.academyId)
+        .order("is_active", { ascending: false })
+        .order("full_name", { ascending: true }),
+      supabase
+        .from("academy_memberships")
+        .select("*, profile:profiles(*)")
+        .eq("academy_id", ctx.academyId)
+        .order("created_at", { ascending: true }),
+      ctx.role === "admin"
+        ? supabase
+            .from("academy_invitations")
+            .select("*")
+            .eq("academy_id", ctx.academyId)
+            .eq("status", "pending")
+            .order("created_at", { ascending: false })
+        : Promise.resolve({ data: [] }),
+      supabase
+        .from("classes")
+        .select("instructor_id")
+        .eq("academy_id", ctx.academyId)
+        .neq("status", "cancelled"),
+    ]);
 
   const classCounts: Record<string, number> = {};
   (classesRes.data ?? []).forEach((c) => {
@@ -32,13 +49,28 @@ export default async function InstructorsPage() {
     }
   });
 
+  const memberships = (
+    (membershipsRes.data ?? []) as Array<
+      AcademyMembership & { profile: Profile | Profile[] | null }
+    >
+  )
+    .map((m) => ({
+      ...m,
+      profile: Array.isArray(m.profile) ? m.profile[0] : m.profile,
+    }))
+    .filter((m): m is AcademyMembership & { profile: Profile } =>
+      Boolean(m.profile)
+    );
+
   return (
     <InstructorsClient
       instructors={(instructorsRes.data ?? []) as Instructor[]}
       classCounts={classCounts}
-      profiles={(profilesRes.data ?? []) as Profile[]}
-      role={ctx.profile.role}
+      memberships={memberships}
+      invitations={(invitationsRes.data ?? []) as AcademyInvitation[]}
+      role={ctx.role}
       currentUserId={ctx.userId}
+      academyName={ctx.academy.name}
     />
   );
 }

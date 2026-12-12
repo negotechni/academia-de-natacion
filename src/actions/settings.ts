@@ -92,7 +92,7 @@ export async function saveAcademySettingsAction(
       attendance_deduction_rules: d.attendance_deduction_rules,
       updated_by: auth.ctx.userId,
     })
-    .eq("id", 1);
+    .eq("academy_id", auth.ctx.academyId);
 
   if (error) return { ok: false, error: error.message };
 

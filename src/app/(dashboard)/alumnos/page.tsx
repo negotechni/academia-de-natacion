@@ -8,13 +8,14 @@ export const dynamic = "force-dynamic";
 export default async function StudentsPage() {
   const ctx = await requireActiveStaff();
   const [settings, supabase] = await Promise.all([
-    getAcademySettings(),
+    getAcademySettings(ctx.academyId),
     createClient(),
   ]);
 
   const { data } = await supabase
     .from("students")
     .select("*, guardians(*)")
+    .eq("academy_id", ctx.academyId)
     .order("full_name", { ascending: true });
 
   return (
@@ -22,7 +23,7 @@ export default async function StudentsPage() {
       students={(data ?? []) as Student[]}
       levels={settings.swimming_levels}
       lowBalanceThreshold={settings.low_balance_threshold_minutes}
-      role={ctx.profile.role}
+      role={ctx.role}
     />
   );
 }

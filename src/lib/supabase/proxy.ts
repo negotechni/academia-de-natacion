@@ -1,7 +1,12 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/registro", "/auth/callback"];
+const PUBLIC_PATHS = [
+  "/login",
+  "/registro",
+  "/auth/callback",
+  "/api/superadmin/bootstrap",
+];
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
@@ -49,9 +54,13 @@ export async function updateSession(request: NextRequest) {
   }
 
   const hasErrorParam = request.nextUrl.searchParams.has("error");
-  if (user && !hasErrorParam && (pathname === "/login" || pathname === "/registro")) {
+  if (
+    user &&
+    !hasErrorParam &&
+    (pathname === "/login" || pathname === "/registro")
+  ) {
     const redirectUrl = request.nextUrl.clone();
-    redirectUrl.pathname = "/dashboard";
+    redirectUrl.pathname = "/";
     redirectUrl.search = "";
     return NextResponse.redirect(redirectUrl);
   }

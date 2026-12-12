@@ -1,14 +1,19 @@
 import { redirect } from "next/navigation";
 import { Clock, Waves } from "lucide-react";
-import { getAuthContext } from "@/lib/auth";
+import { getPlatformAuthContext } from "@/lib/auth";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 
 export const dynamic = "force-dynamic";
 
 export default async function PendingApprovalPage() {
-  const ctx = await getAuthContext();
+  const ctx = await getPlatformAuthContext();
   if (!ctx) redirect("/login");
-  if (ctx.profile.is_active) redirect("/dashboard");
+  if (ctx.sessionRevoked) redirect("/login?error=session_revoked");
+  if (ctx.profile.platform_status === "suspended") redirect("/acceso-suspendido");
+  if (ctx.profile.must_change_password) redirect("/cambiar-contrasena");
+  if (ctx.profile.is_superadmin && !ctx.activeMembership) redirect("/superadmin");
+  if (ctx.activeMembership) redirect("/dashboard");
+  if (ctx.suspendedAcademy) redirect("/academia-suspendida");
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
@@ -18,16 +23,16 @@ export default async function PendingApprovalPage() {
         </div>
         <div className="mt-4 flex items-center justify-center gap-1.5 text-sky-700 text-xs font-semibold">
           <Waves className="h-4 w-4" />
-          Academia de Natación
+          Plataforma de Academias de Natación
         </div>
         <h1 className="mt-2 text-xl font-bold text-slate-900">
-          Cuenta pendiente de activación
+          Cuenta pendiente de asignación
         </h1>
         <p className="mt-2 text-sm text-slate-600 leading-relaxed">
           Hola <strong>{ctx.profile.full_name || ctx.email}</strong>. Tu cuenta
-          fue creada correctamente, pero requiere que un{" "}
-          <strong>Administrador</strong> la active y asigne tu rol en el módulo{" "}
-          <em>Instructores y Usuarios</em>.
+          aún no tiene una membresía activa en ninguna academia. Solicita al{" "}
+          <strong>Superadministrador</strong> o al{" "}
+          <strong>Administrador de tu academia</strong> que te asigne acceso y rol.
         </p>
         <div className="mt-6 flex justify-center">
           <SignOutButton />

@@ -13,7 +13,7 @@ export default async function AttendancePage({
   const params = await searchParams;
   const ctx = await requireActiveStaff();
   const [settings, supabase] = await Promise.all([
-    getAcademySettings(),
+    getAcademySettings(ctx.academyId),
     createClient(),
   ]);
 
@@ -44,7 +44,7 @@ export default async function AttendancePage({
       rules={settings.attendance_deduction_rules}
       levels={settings.swimming_levels}
       allowNegativeBalance={settings.allow_negative_balance}
-      role={ctx.profile.role}
+      role={ctx.role}
       initialClassId={params.clase}
     />
   );

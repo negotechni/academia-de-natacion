@@ -16,9 +16,9 @@ export default async function PackagesPage({
   searchParams: Promise<{ alumno?: string }>;
 }) {
   const params = await searchParams;
-  await requireActiveStaff(["admin", "reception"]);
+  const ctx = await requireActiveStaff(["admin", "reception"]);
   const [settings, supabase] = await Promise.all([
-    getAcademySettings(),
+    getAcademySettings(ctx.academyId),
     createClient(),
   ]);
 

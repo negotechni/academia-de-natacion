@@ -3,8 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { verifyActionRole } from "@/lib/auth";
-import type { ActionResult, UserRole } from "@/lib/types";
+import type { ActionResult, MembershipStatus, UserRole } from "@/lib/types";
 
 const instructorSchema = z.object({
   id: z.string().uuid().optional(),
@@ -57,10 +58,13 @@ export async function saveInstructorAction(
     const { error } = await supabase
       .from("instructors")
       .update(payload)
-      .eq("id", d.id);
+      .eq("id", d.id)
+      .eq("academy_id", auth.ctx.academyId);
     if (error) return { ok: false, error: error.message };
   } else {
-    const { error } = await supabase.from("instructors").insert(payload);
+    const { error } = await supabase
+      .from("instructors")
+      .insert({ ...payload, academy_id: auth.ctx.academyId });
     if (error) return { ok: false, error: error.message };
   }
 
@@ -74,31 +78,108 @@ export async function saveInstructorAction(
   };
 }
 
-export async function updateUserAccessAction(input: {
-  profile_id: string;
+export async function updateAcademyMemberAction(input: {
+  membership_id: string;
   role: UserRole;
-  is_active: boolean;
-  full_name?: string;
+  status: MembershipStatus;
 }): Promise<ActionResult> {
   const auth = await verifyActionRole(["admin"]);
   if (!auth.ok) return { ok: false, error: auth.error };
 
-  if (!["admin", "reception", "instructor"].includes(input.role)) {
-    return { ok: false, error: "Rol no válido." };
-  }
-
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("profiles")
-    .update({
-      role: input.role,
-      is_active: input.is_active,
-      ...(input.full_name !== undefined ? { full_name: input.full_name.trim() } : {}),
-    })
-    .eq("id", input.profile_id);
+  const { error } = await supabase.rpc("academy_admin_update_member", {
+    p_membership_id: input.membership_id,
+    p_role: input.role,
+    p_status: input.status,
+  });
 
   if (error) return { ok: false, error: error.message };
 
   revalidatePath("/instructores");
-  return { ok: true, message: "Permisos de usuario actualizados." };
+  return { ok: true, message: "Permisos del miembro actualizados en esta academia." };
+}
+
+export async function inviteAcademyMemberAction(input: {
+  email: string;
+  full_name?: string;
+  role: UserRole;
+}): Promise<ActionResult> {
+  const auth = await verifyActionRole(["admin"]);
+  if (!auth.ok) return { ok: false, error: auth.error };
+
+  const cleanEmail = input.email.trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes("@")) {
+    return { ok: false, error: "Ingresa un correo electrónico válido." };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("superadmin_create_invitation", {
+    p_academy_id: auth.ctx.academyId,
+    p_email: cleanEmail,
+    p_full_name: input.full_name?.trim() || null,
+    p_role: input.role,
+    p_reason: "Invitación emitida por administrador de academia.",
+  });
+
+  if (error) return { ok: false, error: error.message };
+
+  const res = data as { mode?: string } | null;
+  let emailSent = false;
+  if (res?.mode === "invited") {
+    const adminClient = getSupabaseAdminClient();
+    if (adminClient) {
+      const appUrl =
+        process.env.NEXT_PUBLIC_APP_URL || "https://academia-de-natacion.vercel.app";
+      const { error: inviteErr } = await adminClient.auth.admin.inviteUserByEmail(
+        cleanEmail,
+        {
+          redirectTo: `${appUrl}/auth/callback?next=/cambiar-contrasena`,
+          data: { full_name: input.full_name?.trim() || "" },
+        }
+      );
+      if (!inviteErr) emailSent = true;
+    }
+  }
+
+  revalidatePath("/instructores");
+  return {
+    ok: true,
+    message:
+      res?.mode === "assigned_existing"
+        ? `Usuario ${cleanEmail} agregado a esta academia con el rol seleccionado.`
+        : emailSent
+          ? `Invitación enviada por correo a ${cleanEmail}.`
+          : `Invitación registrada para ${cleanEmail}. Cuando se registre en /registro quedará activado automáticamente en esta academia.`,
+  };
+}
+
+export async function revokeAcademyInvitationAction(
+  invitationId: string
+): Promise<ActionResult> {
+  const auth = await verifyActionRole(["admin"]);
+  if (!auth.ok) return { ok: false, error: auth.error };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("superadmin_revoke_invitation", {
+    p_invitation_id: invitationId,
+    p_reason: "Invitación revocada por administrador de academia.",
+  });
+
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/instructores");
+  return { ok: true, message: "Invitación revocada." };
+}
+
+export async function switchActiveAcademyAction(
+  academyId: string
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("switch_active_academy", {
+    p_academy_id: academyId,
+  });
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Academia activa cambiada." };
 }

@@ -12,9 +12,9 @@ import { ReportsClient } from "@/components/reports/ReportsClient";
 export const dynamic = "force-dynamic";
 
 export default async function ReportsPage() {
-  await requireActiveStaff(["admin", "reception"]);
+  const ctx = await requireActiveStaff(["admin", "reception"]);
   const [settings, supabase] = await Promise.all([
-    getAcademySettings(),
+    getAcademySettings(ctx.academyId),
     createClient(),
   ]);
 

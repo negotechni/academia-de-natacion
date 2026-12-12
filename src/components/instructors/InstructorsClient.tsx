@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   CalendarClock,
+  MailPlus,
   Pencil,
   Plus,
   Shield,
@@ -12,11 +13,20 @@ import {
   X,
 } from "lucide-react";
 import {
+  inviteAcademyMemberAction,
+  revokeAcademyInvitationAction,
   saveInstructorAction,
-  updateUserAccessAction,
+  updateAcademyMemberAction,
 } from "@/actions/instructors";
-import { ROLE_LABELS } from "@/lib/format";
-import type { Instructor, Profile, UserRole } from "@/lib/types";
+import { formatDate, ROLE_LABELS } from "@/lib/format";
+import type {
+  AcademyInvitation,
+  AcademyMembership,
+  Instructor,
+  MembershipStatus,
+  Profile,
+  UserRole,
+} from "@/lib/types";
 import { DemoBadge, StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ToastBanner } from "@/components/ui/ToastBanner";
@@ -34,15 +44,19 @@ const DAYS_KEYS = [
 export function InstructorsClient({
   instructors,
   classCounts,
-  profiles,
+  memberships,
+  invitations,
   role,
   currentUserId,
+  academyName,
 }: {
   instructors: Instructor[];
   classCounts: Record<string, number>;
-  profiles: Profile[];
+  memberships: (AcademyMembership & { profile: Profile })[];
+  invitations: AcademyInvitation[];
   role: UserRole;
   currentUserId: string;
+  academyName: string;
 }) {
   const router = useRouter();
   const isAdmin = role === "admin";
@@ -64,7 +78,13 @@ export function InstructorsClient({
   const [notes, setNotes] = useState("");
   const [isActive, setIsActive] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [userSavingId, setUserSavingId] = useState<string | null>(null);
+
+  // Member & invite state
+  const [memberSavingId, setMemberSavingId] = useState<string | null>(null);
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteName, setInviteName] = useState("");
+  const [inviteRole, setInviteRole] = useState<UserRole>("reception");
+  const [inviting, setInviting] = useState(false);
 
   function openNew() {
     setEditing(null);
@@ -124,24 +144,55 @@ export function InstructorsClient({
     router.refresh();
   }
 
-  async function handleUpdateUser(
-    p: Profile,
+  async function handleUpdateMember(
+    m: AcademyMembership,
     nextRole: UserRole,
-    nextActive: boolean
+    nextStatus: MembershipStatus
   ) {
-    setUserSavingId(p.id);
+    setMemberSavingId(m.id);
     setFeedback(null);
-    const res = await updateUserAccessAction({
-      profile_id: p.id,
+    const res = await updateAcademyMemberAction({
+      membership_id: m.id,
       role: nextRole,
-      is_active: nextActive,
+      status: nextStatus,
     });
-    setUserSavingId(null);
+    setMemberSavingId(null);
     if (res.ok) {
       setFeedback({ type: "success", text: res.message ?? "Actualizado." });
       router.refresh();
     } else {
       setFeedback({ type: "error", text: res.error ?? "Error al actualizar." });
+    }
+  }
+
+  async function handleInvite(e: React.FormEvent) {
+    e.preventDefault();
+    setInviting(true);
+    setFeedback(null);
+    const res = await inviteAcademyMemberAction({
+      email: inviteEmail,
+      full_name: inviteName,
+      role: inviteRole,
+    });
+    setInviting(false);
+    if (res.ok) {
+      setInviteEmail("");
+      setInviteName("");
+      setFeedback({ type: "success", text: res.message ?? "Invitación creada." });
+      router.refresh();
+    } else {
+      setFeedback({ type: "error", text: res.error ?? "No se pudo invitar." });
+    }
+  }
+
+  async function handleRevokeInvite(id: string) {
+    setFeedback(null);
+    const res = await revokeAcademyInvitationAction(id);
+    if (res.ok) {
+      setFeedback({ type: "success", text: res.message ?? "Revocada." });
+      router.refresh();
+    } else {
+      setFeedback({ type: "error", text: res.error ?? "Error al revocar." });
     }
   }
 
@@ -153,7 +204,8 @@ export function InstructorsClient({
             Instructores y Usuarios
           </h1>
           <p className="text-sm text-slate-500">
-            Administra instructores, especialidades, disponibilidad y cuentas con permisos por rol.
+            Personal e instructores pertenecientes exclusivamente a{" "}
+            <strong>{academyName}</strong>.
           </p>
         </div>
         {isAdmin ? (
@@ -192,7 +244,8 @@ export function InstructorsClient({
               : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
           }`}
         >
-          <Shield className="h-4 w-4" /> Usuarios y Roles ({profiles.length})
+          <Shield className="h-4 w-4" /> Usuarios de esta Academia (
+          {memberships.length})
         </button>
       </div>
 
@@ -213,7 +266,9 @@ export function InstructorsClient({
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {instructors.map((inst) => {
-              const linkedUser = profiles.find((p) => p.id === inst.profile_id);
+              const linkedMember = memberships.find(
+                (m) => m.profile_id === inst.profile_id
+              );
               const availEntries = Object.entries(inst.availability ?? {}).filter(
                 ([, v]) => Boolean(v)
               );
@@ -277,10 +332,8 @@ export function InstructorsClient({
                         <CalendarClock className="h-3.5 w-3.5 text-sky-600" />
                         <strong>{classCounts[inst.id] ?? 0}</strong> clases asignadas
                       </span>
-                      {linkedUser ? (
-                        <StatusBadge tone="indigo">
-                          Cuenta vinculada
-                        </StatusBadge>
+                      {linkedMember ? (
+                        <StatusBadge tone="indigo">Cuenta vinculada</StatusBadge>
                       ) : (
                         <span className="text-slate-400">Sin cuenta</span>
                       )}
@@ -306,14 +359,55 @@ export function InstructorsClient({
       ) : null}
 
       {tab === "users" ? (
-        <div className="space-y-4">
-          <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-4 text-xs text-sky-900 leading-relaxed">
-            <strong>Acceso seguro con Supabase Auth:</strong> los nuevos miembros del personal pueden registrarse en{" "}
-            <code className="font-semibold">/registro</code> y quedarán en estado{" "}
-            <strong>Pendiente</strong> hasta que un Administrador active su acceso y asigne su rol (
-            <strong>Administrador</strong>, <strong>Recepción</strong> o{" "}
-            <strong>Instructor</strong>). Para el rol Instructor, vincula su cuenta al perfil correspondiente en la pestaña Instructores.
-          </div>
+        <div className="space-y-5">
+          {isAdmin ? (
+            <form
+              onSubmit={handleInvite}
+              className="card p-5 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end"
+            >
+              <div>
+                <label className="label-field">Correo a invitar *</label>
+                <input
+                  type="email"
+                  required
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  placeholder="recepcion@academia.com"
+                  className="input-field"
+                />
+              </div>
+              <div>
+                <label className="label-field">Nombre (opcional)</label>
+                <input
+                  type="text"
+                  value={inviteName}
+                  onChange={(e) => setInviteName(e.target.value)}
+                  placeholder="Ej. Ana López"
+                  className="input-field"
+                />
+              </div>
+              <div>
+                <label className="label-field">Rol en esta academia *</label>
+                <select
+                  value={inviteRole}
+                  onChange={(e) => setInviteRole(e.target.value as UserRole)}
+                  className="input-field"
+                >
+                  <option value="reception">Recepción</option>
+                  <option value="instructor">Instructor</option>
+                  <option value="admin">Administrador</option>
+                </select>
+              </div>
+              <button
+                type="submit"
+                disabled={inviting}
+                className="btn-primary w-full"
+              >
+                <MailPlus className="h-4 w-4" />
+                {inviting ? "Invitando..." : "Invitar miembro"}
+              </button>
+            </form>
+          ) : null}
 
           <div className="card overflow-hidden">
             <div className="overflow-x-auto">
@@ -322,21 +416,21 @@ export function InstructorsClient({
                   <tr>
                     <th className="px-4 py-3 text-left">Usuario</th>
                     <th className="px-4 py-3 text-left">Correo</th>
-                    <th className="px-4 py-3 text-left">Rol</th>
-                    <th className="px-4 py-3 text-left">Acceso</th>
+                    <th className="px-4 py-3 text-left">Rol en academia</th>
+                    <th className="px-4 py-3 text-left">Estado</th>
                     {isAdmin ? (
                       <th className="px-4 py-3 text-right">Gestión</th>
                     ) : null}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
-                  {profiles.map((p) => {
-                    const isSelf = p.id === currentUserId;
-                    const busy = userSavingId === p.id;
+                  {memberships.map((m) => {
+                    const isSelf = m.profile_id === currentUserId;
+                    const busy = memberSavingId === m.id;
                     return (
-                      <tr key={p.id} className="hover:bg-slate-50/60">
+                      <tr key={m.id} className="hover:bg-slate-50/60">
                         <td className="px-4 py-3 font-semibold text-slate-900">
-                          {p.full_name || "Sin nombre"}{" "}
+                          {m.profile.full_name || "Sin nombre"}{" "}
                           {isSelf ? (
                             <span className="text-xs font-normal text-sky-700">
                               (Tú)
@@ -344,18 +438,18 @@ export function InstructorsClient({
                           ) : null}
                         </td>
                         <td className="px-4 py-3 text-xs text-slate-600">
-                          {p.email}
+                          {m.profile.email}
                         </td>
                         <td className="px-4 py-3">
                           {isAdmin ? (
                             <select
-                              value={p.role}
+                              value={m.role}
                               disabled={busy}
                               onChange={(e) =>
-                                handleUpdateUser(
-                                  p,
+                                handleUpdateMember(
+                                  m,
                                   e.target.value as UserRole,
-                                  p.is_active
+                                  m.status
                                 )
                               }
                               className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold bg-white"
@@ -366,13 +460,25 @@ export function InstructorsClient({
                             </select>
                           ) : (
                             <StatusBadge tone="sky">
-                              {ROLE_LABELS[p.role]}
+                              {ROLE_LABELS[m.role]}
                             </StatusBadge>
                           )}
                         </td>
                         <td className="px-4 py-3">
-                          <StatusBadge tone={p.is_active ? "emerald" : "amber"}>
-                            {p.is_active ? "Activo" : "Pendiente / Bloqueado"}
+                          <StatusBadge
+                            tone={
+                              m.status === "active"
+                                ? "emerald"
+                                : m.status === "suspended"
+                                  ? "amber"
+                                  : "rose"
+                            }
+                          >
+                            {m.status === "active"
+                              ? "Activo"
+                              : m.status === "suspended"
+                                ? "Suspendido"
+                                : "Revocado"}
                           </StatusBadge>
                         </td>
                         {isAdmin ? (
@@ -381,19 +487,23 @@ export function InstructorsClient({
                               type="button"
                               disabled={busy}
                               onClick={() =>
-                                handleUpdateUser(p, p.role, !p.is_active)
+                                handleUpdateMember(
+                                  m,
+                                  m.role,
+                                  m.status === "active" ? "suspended" : "active"
+                                )
                               }
                               className={`text-xs font-semibold px-3 py-1.5 rounded-lg border cursor-pointer ${
-                                p.is_active
+                                m.status === "active"
                                   ? "border-rose-200 text-rose-700 hover:bg-rose-50"
                                   : "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
                               }`}
                             >
                               {busy
                                 ? "..."
-                                : p.is_active
-                                  ? "Desactivar"
-                                  : "Activar acceso"}
+                                : m.status === "active"
+                                  ? "Suspender"
+                                  : "Reactivar"}
                             </button>
                           </td>
                         ) : null}
@@ -404,6 +514,37 @@ export function InstructorsClient({
               </table>
             </div>
           </div>
+
+          {isAdmin && invitations.length > 0 ? (
+            <div className="card p-5 space-y-3">
+              <h3 className="text-sm font-bold text-slate-900">
+                Invitaciones pendientes ({invitations.length})
+              </h3>
+              <div className="divide-y divide-slate-100">
+                {invitations.map((inv) => (
+                  <div
+                    key={inv.id}
+                    className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  >
+                    <div>
+                      <span className="font-semibold text-slate-900">
+                        {inv.email}
+                      </span>{" "}
+                      · Rol: <strong>{ROLE_LABELS[inv.role]}</strong> · Vence{" "}
+                      {formatDate(inv.expires_at)}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleRevokeInvite(inv.id)}
+                      className="text-rose-600 font-semibold hover:underline cursor-pointer"
+                    >
+                      Revocar invitación
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -472,7 +613,7 @@ export function InstructorsClient({
                 </div>
                 <div className="sm:col-span-2">
                   <label className="label-field">
-                    Vincular cuenta de usuario (opcional)
+                    Vincular cuenta de miembro de esta academia (opcional)
                   </label>
                   <select
                     value={profileId}
@@ -480,9 +621,10 @@ export function InstructorsClient({
                     className="input-field"
                   >
                     <option value="">Sin vincular</option>
-                    {profiles.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.full_name || p.email} ({ROLE_LABELS[p.role]})
+                    {memberships.map((m) => (
+                      <option key={m.profile_id} value={m.profile_id}>
+                        {m.profile.full_name || m.profile.email} (
+                        {ROLE_LABELS[m.role]})
                       </option>
                     ))}
                   </select>

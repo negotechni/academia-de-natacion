@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export default async function ClassesPage() {
   const ctx = await requireActiveStaff();
   const [settings, supabase] = await Promise.all([
-    getAcademySettings(),
+    getAcademySettings(ctx.academyId),
     createClient(),
   ]);
 
@@ -44,10 +44,11 @@ export default async function ClassesPage() {
       .select("id, full_name, is_active")
       .order("full_name", { ascending: true }),
 
-    ctx.profile.role !== "instructor"
+    ctx.role !== "instructor"
       ? supabase
           .from("students")
           .select("id, full_name, level_code, status, balance_minutes")
+          .eq("academy_id", ctx.academyId)
           .order("full_name", { ascending: true })
       : Promise.resolve({ data: [] }),
   ]);
@@ -60,7 +61,7 @@ export default async function ClassesPage() {
       students={(studentsRes.data ?? []) as Pick<Student, "id" | "full_name" | "level_code" | "status" | "balance_minutes">[]}
       levels={settings.swimming_levels}
       defaultDurationMinutes={settings.default_class_duration_minutes}
-      role={ctx.profile.role}
+      role={ctx.role}
     />
   );
 }

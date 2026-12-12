@@ -13,11 +13,13 @@ export default async function LoginPage({
   const { data: needsSetup } = await supabase.rpc("is_initial_setup_needed");
 
   const initialError =
-    params.error === "profile_unavailable"
-      ? "No se pudo cargar tu perfil de usuario. Cierra sesión o intenta entrar nuevamente."
-      : params.error === "auth_callback"
-        ? "No se pudo completar la verificación del enlace. Inicia sesión con tu correo y contraseña."
-        : null;
+    params.error === "session_revoked"
+      ? "Tu sesión fue revocada por seguridad. Inicia sesión nuevamente con tus credenciales."
+      : params.error === "profile_unavailable"
+        ? "No se pudo cargar tu perfil de usuario. Inicia sesión nuevamente."
+        : params.error === "auth_callback"
+          ? "No se pudo completar la verificación del enlace. Inicia sesión con tu correo y contraseña."
+          : null;
 
   return (
     <AuthForm

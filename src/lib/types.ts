@@ -1,5 +1,13 @@
 export type UserRole = "admin" | "reception" | "instructor";
 
+export type AcademyStatus = "active" | "suspended" | "archived";
+
+export type PlatformUserStatus = "active" | "suspended";
+
+export type MembershipStatus = "active" | "suspended" | "revoked";
+
+export type InvitationStatus = "pending" | "accepted" | "revoked" | "expired";
+
 export type StudentStatus = "active" | "inactive" | "paused";
 
 export type AttendanceStatus =
@@ -21,6 +29,84 @@ export type ClassStatus = "scheduled" | "completed" | "cancelled";
 
 export type PaymentStatus = "paid" | "pending" | "cancelled" | "refunded";
 
+export interface Academy {
+  id: string;
+  name: string;
+  slug: string;
+  contact_email: string | null;
+  contact_phone: string | null;
+  address: string | null;
+  timezone: string;
+  currency: string;
+  status: AcademyStatus;
+  suspended_reason: string | null;
+  suspended_at: string | null;
+  archived_at: string | null;
+  notes: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AcademyMembership {
+  id: string;
+  academy_id: string;
+  profile_id: string;
+  role: UserRole;
+  status: MembershipStatus;
+  invited_by: string | null;
+  revoked_at: string | null;
+  created_at: string;
+  updated_at: string;
+  academy?: Academy;
+  profile?: Profile;
+}
+
+export interface AcademyInvitation {
+  id: string;
+  academy_id: string;
+  email: string;
+  full_name: string | null;
+  role: UserRole;
+  status: InvitationStatus;
+  invited_by: string | null;
+  accepted_by: string | null;
+  expires_at: string;
+  created_at: string;
+  academy?: Pick<Academy, "id" | "name" | "slug" | "status">;
+}
+
+export interface PlatformAuditLog {
+  id: string;
+  actor_id: string | null;
+  actor_email: string | null;
+  action: string;
+  target_type:
+    | "academy"
+    | "user"
+    | "membership"
+    | "invitation"
+    | "security"
+    | "settings";
+  target_id: string | null;
+  target_label: string | null;
+  academy_id: string | null;
+  reason: string | null;
+  before_data: Record<string, unknown> | null;
+  after_data: Record<string, unknown> | null;
+  created_at: string;
+  academy?: Pick<Academy, "id" | "name"> | null;
+}
+
+export interface AcademyStats {
+  academy_id: string;
+  active_admins: number;
+  active_members: number;
+  pending_invitations: number;
+  active_students: number;
+  total_classes: number;
+}
+
 export interface AttendanceRuleConfig {
   label: string;
   deduct: boolean;
@@ -41,6 +127,7 @@ export interface SwimmingLevel {
 
 export interface AcademySettings {
   id: number;
+  academy_id: string;
   academy_name: string;
   academy_phone: string | null;
   academy_email: string | null;
@@ -66,12 +153,18 @@ export interface Profile {
   phone: string | null;
   role: UserRole;
   is_active: boolean;
+  is_superadmin: boolean;
+  platform_status: PlatformUserStatus;
+  must_change_password: boolean;
+  session_revoked_at: string | null;
+  active_academy_id: string | null;
   created_at: string;
   updated_at: string;
 }
 
 export interface Instructor {
   id: string;
+  academy_id: string;
   profile_id: string | null;
   full_name: string;
   email: string | null;
@@ -86,6 +179,7 @@ export interface Instructor {
 
 export interface Guardian {
   id: string;
+  academy_id: string;
   student_id: string;
   full_name: string;
   relationship: string;
@@ -98,6 +192,7 @@ export interface Guardian {
 
 export interface Student {
   id: string;
+  academy_id: string;
   full_name: string;
   birth_date: string | null;
   is_minor: boolean;
@@ -117,6 +212,7 @@ export interface Student {
 
 export interface PackageItem {
   id: string;
+  academy_id: string;
   name: string;
   description: string | null;
   total_minutes: number;
@@ -129,6 +225,7 @@ export interface PackageItem {
 
 export interface StudentPackage {
   id: string;
+  academy_id: string;
   student_id: string;
   package_id: string | null;
   package_name: string;
@@ -146,6 +243,7 @@ export interface StudentPackage {
 
 export interface BalanceMovement {
   id: string;
+  academy_id: string;
   student_id: string;
   student_package_id: string | null;
   attendance_id: string | null;
@@ -162,6 +260,7 @@ export interface BalanceMovement {
 
 export interface ClassRecurrenceRule {
   id: string;
+  academy_id: string;
   title: string;
   instructor_id: string | null;
   level_code: string;
@@ -180,6 +279,7 @@ export interface ClassRecurrenceRule {
 
 export interface ClassSession {
   id: string;
+  academy_id: string;
   recurrence_rule_id: string | null;
   title: string;
   class_date: string;
@@ -201,6 +301,7 @@ export interface ClassSession {
 
 export interface ClassEnrollment {
   id: string;
+  academy_id: string;
   class_id: string;
   student_id: string;
   status: "enrolled" | "cancelled";
@@ -219,6 +320,7 @@ export interface ClassEnrollment {
 
 export interface AttendanceRecord {
   id: string;
+  academy_id: string;
   class_id: string;
   student_id: string;
   enrollment_id: string | null;
@@ -245,6 +347,7 @@ export interface AttendanceRecord {
 
 export interface PaymentRecord {
   id: string;
+  academy_id: string;
   student_id: string;
   student_package_id: string | null;
   amount: number;
