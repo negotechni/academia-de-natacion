@@ -66,6 +66,21 @@ export function SettingsClient({
   const [allowNegative, setAllowNegative] = useState(
     settings.allow_negative_balance
   );
+  const [enforceLevel, setEnforceLevel] = useState(
+    settings.enforce_level_compatibility ?? false
+  );
+  const [enableWaitlist, setEnableWaitlist] = useState(
+    settings.enable_waitlist ?? true
+  );
+  const [lateCancelAction, setLateCancelAction] = useState<
+    "consume_credit" | "keep_credit"
+  >(settings.late_cancellation_action ?? "consume_credit");
+  const [noShowAction, setNoShowAction] = useState<
+    "consume_credit" | "keep_credit"
+  >(settings.no_show_action ?? "consume_credit");
+  const [attendanceTimeMode, setAttendanceTimeMode] = useState<
+    "scheduled_duration" | "actual_minutes"
+  >(settings.attendance_time_mode ?? "scheduled_duration");
   const [policyNotes, setPolicyNotes] = useState(
     settings.cancellation_policy_notes ?? ""
   );
@@ -139,6 +154,11 @@ export function SettingsClient({
       expiring_soon_days: Number(expiringDays),
       cancellation_notice_hours: Number(cancelNoticeHours),
       allow_negative_balance: allowNegative,
+      enforce_level_compatibility: enforceLevel,
+      enable_waitlist: enableWaitlist,
+      late_cancellation_action: lateCancelAction,
+      no_show_action: noShowAction,
+      attendance_time_mode: attendanceTimeMode,
       cancellation_policy_notes: policyNotes,
       payment_methods: methodsText
         .split(",")
@@ -336,18 +356,97 @@ export function SettingsClient({
             </div>
           </div>
 
-          <label className="flex items-center gap-2.5 cursor-pointer select-none rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-            <input
-              type="checkbox"
-              disabled={!isAdmin}
-              checked={allowNegative}
-              onChange={(e) => setAllowNegative(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-sky-600"
-            />
-            <span className="text-sm font-medium text-slate-800">
-              Permitir saldo negativo al registrar asistencias o ajustes
-            </span>
-          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="label-field">Cancelación fuera de plazo</label>
+              <select
+                disabled={!isAdmin}
+                value={lateCancelAction}
+                onChange={(e) =>
+                  setLateCancelAction(
+                    e.target.value as "consume_credit" | "keep_credit"
+                  )
+                }
+                className="input-field"
+              >
+                <option value="consume_credit">Consume el crédito de clase</option>
+                <option value="keep_credit">Conserva el crédito (sin penalización)</option>
+              </select>
+            </div>
+            <div>
+              <label className="label-field">Ausencia / No presentación</label>
+              <select
+                disabled={!isAdmin}
+                value={noShowAction}
+                onChange={(e) =>
+                  setNoShowAction(
+                    e.target.value as "consume_credit" | "keep_credit"
+                  )
+                }
+                className="input-field"
+              >
+                <option value="consume_credit">Consume el crédito de clase</option>
+                <option value="keep_credit">Conserva el crédito (sin penalización)</option>
+              </select>
+            </div>
+            <div>
+              <label className="label-field">Modo predeterminado de tiempo</label>
+              <select
+                disabled={!isAdmin}
+                value={attendanceTimeMode}
+                onChange={(e) =>
+                  setAttendanceTimeMode(
+                    e.target.value as "scheduled_duration" | "actual_minutes"
+                  )
+                }
+                className="input-field"
+              >
+                <option value="scheduled_duration">Duración programada de la clase</option>
+                <option value="actual_minutes">Tiempo real asistido (minutos)</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <label className="flex items-center gap-2.5 cursor-pointer select-none rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+              <input
+                type="checkbox"
+                disabled={!isAdmin}
+                checked={allowNegative}
+                onChange={(e) => setAllowNegative(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-sky-600"
+              />
+              <span className="text-xs font-medium text-slate-800">
+                Permitir saldo negativo
+              </span>
+            </label>
+
+            <label className="flex items-center gap-2.5 cursor-pointer select-none rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+              <input
+                type="checkbox"
+                disabled={!isAdmin}
+                checked={enableWaitlist}
+                onChange={(e) => setEnableWaitlist(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-sky-600"
+              />
+              <span className="text-xs font-medium text-slate-800">
+                Activar lista de espera en clases llenas
+              </span>
+            </label>
+
+            <label className="flex items-center gap-2.5 cursor-pointer select-none rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+              <input
+                type="checkbox"
+                disabled={!isAdmin}
+                checked={enforceLevel}
+                onChange={(e) => setEnforceLevel(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-sky-600"
+              />
+              <span className="text-xs font-medium text-slate-800">
+                Exigir nivel compatible al reservar en portal
+              </span>
+            </label>
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>

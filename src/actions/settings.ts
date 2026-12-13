@@ -40,6 +40,17 @@ const settingsSchema = z.object({
   expiring_soon_days: z.coerce.number().int().min(1).max(90),
   cancellation_notice_hours: z.coerce.number().int().min(0).max(168),
   allow_negative_balance: z.boolean(),
+  enforce_level_compatibility: z.boolean().default(false),
+  enable_waitlist: z.boolean().default(true),
+  late_cancellation_action: z
+    .enum(["consume_credit", "keep_credit"])
+    .default("consume_credit"),
+  no_show_action: z
+    .enum(["consume_credit", "keep_credit"])
+    .default("consume_credit"),
+  attendance_time_mode: z
+    .enum(["scheduled_duration", "actual_minutes"])
+    .default("scheduled_duration"),
   cancellation_policy_notes: z.string().trim().optional().or(z.literal("")),
   payment_methods: z.array(z.string().trim().min(1)).min(1),
   swimming_levels: z.array(levelSchema).min(1),
@@ -71,6 +82,15 @@ export async function saveAcademySettingsAction(
   }
 
   const d = parsed.data;
+  try {
+    Intl.DateTimeFormat("es", { timeZone: d.timezone });
+  } catch {
+    return {
+      ok: false,
+      error: `Zona horaria IANA no válida ("${d.timezone}"). Usa un formato válido como America/Managua, America/Mexico_City o America/Bogota.`,
+    };
+  }
+
   const supabase = await createClient();
   const { error } = await supabase
     .from("academy_settings")
@@ -86,6 +106,11 @@ export async function saveAcademySettingsAction(
       expiring_soon_days: d.expiring_soon_days,
       cancellation_notice_hours: d.cancellation_notice_hours,
       allow_negative_balance: d.allow_negative_balance,
+      enforce_level_compatibility: d.enforce_level_compatibility,
+      enable_waitlist: d.enable_waitlist,
+      late_cancellation_action: d.late_cancellation_action,
+      no_show_action: d.no_show_action,
+      attendance_time_mode: d.attendance_time_mode,
       cancellation_policy_notes: d.cancellation_policy_notes || "",
       payment_methods: d.payment_methods,
       swimming_levels: d.swimming_levels,
@@ -103,6 +128,7 @@ export async function saveAcademySettingsAction(
   revalidatePath("/alumnos");
   revalidatePath("/paquetes");
   revalidatePath("/pagos");
+  revalidatePath("/portal");
 
   return { ok: true, message: "Configuración guardada y aplicada globalmente." };
 }

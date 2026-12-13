@@ -15,6 +15,7 @@ import {
   Package,
   Settings,
   ShieldCheck,
+  UserCheck,
   UserCog,
   Users,
   Waves,
@@ -45,6 +46,12 @@ const NAV_ITEMS: NavItem[] = [
     label: "Alumnos",
     icon: Users,
     roles: ["admin", "reception", "instructor"],
+  },
+  {
+    href: "/acceso-clientes",
+    label: "Portal Clientes",
+    icon: UserCheck,
+    roles: ["admin", "reception"],
   },
   {
     href: "/paquetes",

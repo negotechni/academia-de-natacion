@@ -139,11 +139,85 @@ export interface AcademySettings {
   expiring_soon_days: number;
   cancellation_notice_hours: number;
   allow_negative_balance: boolean;
+  enforce_level_compatibility: boolean;
+  enable_waitlist: boolean;
+  late_cancellation_action: "consume_credit" | "keep_credit";
+  no_show_action: "consume_credit" | "keep_credit";
+  attendance_time_mode: "scheduled_duration" | "actual_minutes";
   attendance_deduction_rules: AttendanceDeductionRules;
   swimming_levels: SwimmingLevel[];
   payment_methods: string[];
   cancellation_policy_notes: string | null;
   updated_at: string;
+}
+
+export interface ClientStudentLink {
+  id: string;
+  academy_id: string;
+  profile_id: string;
+  student_id: string;
+  relationship: string;
+  status: "active" | "revoked";
+  verified_via: "invitation" | "request_approval" | "admin_manual";
+  created_at: string;
+  academy?: Academy;
+  student?: Student;
+  profile?: Profile;
+}
+
+export interface ClientInvitation {
+  id: string;
+  academy_id: string;
+  email: string;
+  full_name: string | null;
+  relationship: string;
+  student_ids: string[];
+  status: "pending" | "accepted" | "expired" | "revoked";
+  expires_at: string;
+  used_at: string | null;
+  resend_count: number;
+  is_demo: boolean;
+  created_at: string;
+}
+
+export interface ClientRegistrationRequest {
+  id: string;
+  academy_id: string;
+  profile_id: string | null;
+  applicant_name: string;
+  applicant_email: string;
+  applicant_phone: string | null;
+  is_guardian: boolean;
+  relationship: string;
+  student_name: string;
+  student_birth_date: string | null;
+  requested_level_code: string | null;
+  notes: string | null;
+  status: "pending" | "approved" | "rejected";
+  linked_student_id: string | null;
+  reviewed_at: string | null;
+  review_notes: string | null;
+  is_demo: boolean;
+  created_at: string;
+}
+
+export interface ClientAvailableClass {
+  id: string;
+  title: string;
+  class_date: string;
+  start_time: string;
+  end_time: string;
+  duration_minutes: number;
+  level_code: string;
+  capacity: number;
+  lane_or_pool: string | null;
+  instructor_name: string | null;
+  enrolled_count: number;
+  waitlist_count: number;
+  my_status: "enrolled" | "waitlisted" | "cancelled" | "cancelled_late" | null;
+  my_waitlist_position: number | null;
+  can_cancel_on_time: boolean;
+  cancel_deadline: string;
 }
 
 export interface Profile {
@@ -304,7 +378,11 @@ export interface ClassEnrollment {
   academy_id: string;
   class_id: string;
   student_id: string;
-  status: "enrolled" | "cancelled";
+  status: "enrolled" | "waitlisted" | "cancelled" | "cancelled_late";
+  booked_by_role?: "staff" | "client";
+  waitlist_position?: number | null;
+  cancelled_within_deadline?: boolean | null;
+  penalty_minutes?: number;
   enrolled_at: string;
   cancelled_at: string | null;
   cancellation_reason: string | null;
@@ -316,6 +394,16 @@ export interface ClassEnrollment {
     balance_minutes: number;
     is_minor: boolean;
   };
+  class?: {
+    id: string;
+    title: string;
+    class_date: string;
+    start_time: string;
+    end_time: string;
+    duration_minutes: number;
+    level_code: string;
+    instructor?: { id: string; full_name: string } | null;
+  };
 }
 
 export interface AttendanceRecord {
@@ -325,13 +413,17 @@ export interface AttendanceRecord {
   student_id: string;
   enrollment_id: string | null;
   status: AttendanceStatus;
+  time_mode?: "scheduled_duration" | "actual_minutes";
+  actual_minutes?: number | null;
   consumed_minutes: number;
   charged_minutes: number;
+  last_movement_id?: string | null;
   notes: string | null;
   recorded_by: string | null;
   recorded_at: string;
   updated_at: string;
   is_demo: boolean;
+  recorder?: { id: string; full_name: string; email: string } | null;
   student?: { id: string; full_name: string; balance_minutes: number };
   class?: {
     id: string;

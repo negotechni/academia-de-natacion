@@ -28,11 +28,14 @@ export default async function AttendancePage({
         student:students(id, full_name, level_code, status, balance_minutes, is_minor)
       ),
       attendances(
-        id, class_id, student_id, status, consumed_minutes, charged_minutes, notes, recorded_at,
+        id, class_id, student_id, status, time_mode, actual_minutes, consumed_minutes, charged_minutes,
+        last_movement_id, notes, recorded_at, updated_at,
+        recorder:profiles(id, full_name, email),
         student:students(id, full_name, balance_minutes)
       )
     `
     )
+    .eq("academy_id", ctx.academyId)
     .neq("status", "cancelled")
     .order("class_date", { ascending: false })
     .order("start_time", { ascending: true })
@@ -44,6 +47,9 @@ export default async function AttendancePage({
       rules={settings.attendance_deduction_rules}
       levels={settings.swimming_levels}
       allowNegativeBalance={settings.allow_negative_balance}
+      defaultTimeMode={settings.attendance_time_mode ?? "scheduled_duration"}
+      noShowAction={settings.no_show_action ?? "consume_credit"}
+      lateCancelAction={settings.late_cancellation_action ?? "consume_credit"}
       role={ctx.role}
       initialClassId={params.clase}
     />

@@ -11,8 +11,9 @@ export default async function PendingApprovalPage() {
   if (ctx.sessionRevoked) redirect("/login?error=session_revoked");
   if (ctx.profile.platform_status === "suspended") redirect("/acceso-suspendido");
   if (ctx.profile.must_change_password) redirect("/cambiar-contrasena");
-  if (ctx.profile.is_superadmin && !ctx.activeMembership) redirect("/superadmin");
+  if (ctx.profile.is_superadmin && !ctx.activeMembership && ctx.clientLinks.length === 0) redirect("/superadmin");
   if (ctx.activeMembership) redirect("/dashboard");
+  if (ctx.clientLinks.length > 0) redirect("/portal");
   if (ctx.suspendedAcademy) redirect("/academia-suspendida");
 
   return (

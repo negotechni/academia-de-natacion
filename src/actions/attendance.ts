@@ -18,12 +18,18 @@ const attendanceEntrySchema = z.object({
   ]),
   notes: z.string().trim().optional().or(z.literal("")),
   custom_minutes: z.number().int().min(0).nullable().optional(),
+  time_mode: z
+    .enum(["scheduled_duration", "actual_minutes"])
+    .default("scheduled_duration"),
+  actual_minutes: z.number().int().min(0).nullable().optional(),
 });
 
 const batchAttendanceSchema = z.object({
   class_id: z.string().uuid(),
   mark_class_completed: z.boolean().default(false),
-  entries: z.array(attendanceEntrySchema).min(1, "No hay alumnos para registrar."),
+  entries: z
+    .array(attendanceEntrySchema)
+    .min(1, "No hay alumnos para registrar."),
 });
 
 export interface AttendanceBatchItem {
@@ -31,6 +37,8 @@ export interface AttendanceBatchItem {
   status: AttendanceStatus;
   notes?: string;
   custom_minutes?: number | null;
+  time_mode?: "scheduled_duration" | "actual_minutes";
+  actual_minutes?: number | null;
 }
 
 export async function saveClassAttendanceBatchAction(input: {
@@ -68,9 +76,12 @@ export async function saveClassAttendanceBatchAction(input: {
       p_status: entry.status,
       p_notes: entry.notes || null,
       p_custom_minutes:
-        auth.ctx.role === "instructor"
-          ? null
-          : entry.custom_minutes ?? null,
+        auth.ctx.role === "instructor" ? null : entry.custom_minutes ?? null,
+      p_time_mode: entry.time_mode ?? "scheduled_duration",
+      p_actual_minutes:
+        entry.time_mode === "actual_minutes"
+          ? entry.actual_minutes ?? null
+          : null,
     });
 
     if (error) {
@@ -99,6 +110,7 @@ export async function saveClassAttendanceBatchAction(input: {
   revalidatePath("/alumnos");
   revalidatePath("/paquetes");
   revalidatePath("/dashboard");
+  revalidatePath("/portal");
 
   if (errors.length > 0 && saved === 0) {
     return { ok: false, error: errors.join(" | ") };

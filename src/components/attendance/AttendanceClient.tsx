@@ -7,6 +7,7 @@ import {
   AlertCircle,
   CheckCircle2,
   CheckSquare,
+  Clock,
   Info,
   Save,
 } from "lucide-react";
@@ -15,6 +16,7 @@ import {
   ATTENDANCE_STATUS_LABELS,
   computeExpectedChargeMinutes,
   formatDate,
+  formatDateTime,
   formatMinutes,
   formatTime,
   getLevelInfo,
@@ -44,10 +46,15 @@ interface DraftRow {
   student_name: string;
   balance_minutes: number;
   status: AttendanceStatus;
+  time_mode: "scheduled_duration" | "actual_minutes";
+  actual_minutes: string;
   notes: string;
   previous_charged: number;
   custom_minutes: string;
   already_recorded: boolean;
+  recorded_by_label: string | null;
+  recorded_at: string | null;
+  last_movement_id: string | null;
 }
 
 export function AttendanceClient({
@@ -55,6 +62,9 @@ export function AttendanceClient({
   rules,
   levels,
   allowNegativeBalance,
+  defaultTimeMode = "scheduled_duration",
+  noShowAction = "consume_credit",
+  lateCancelAction = "consume_credit",
   role,
   initialClassId,
 }: {
@@ -62,6 +72,9 @@ export function AttendanceClient({
   rules: AttendanceDeductionRules;
   levels: SwimmingLevel[];
   allowNegativeBalance: boolean;
+  defaultTimeMode?: "scheduled_duration" | "actual_minutes";
+  noShowAction?: "consume_credit" | "keep_credit";
+  lateCancelAction?: "consume_credit" | "keep_credit";
   role: UserRole;
   initialClassId?: string;
 }) {
@@ -105,10 +118,19 @@ export function AttendanceClient({
         student_name: e.student?.full_name ?? "Alumno",
         balance_minutes: e.student?.balance_minutes ?? 0,
         status: existing?.status ?? "present",
+        time_mode: existing?.time_mode ?? defaultTimeMode,
+        actual_minutes:
+          existing?.actual_minutes != null
+            ? String(existing.actual_minutes)
+            : String(selectedClass.duration_minutes),
         notes: existing?.notes ?? "",
         previous_charged: existing?.charged_minutes ?? 0,
         custom_minutes: "",
         already_recorded: Boolean(existing),
+        recorded_by_label:
+          existing?.recorder?.full_name || existing?.recorder?.email || null,
+        recorded_at: existing?.updated_at || existing?.recorded_at || null,
+        last_movement_id: existing?.last_movement_id ?? null,
       };
     });
 
@@ -119,19 +141,36 @@ export function AttendanceClient({
           student_name: att.student?.full_name ?? "Alumno",
           balance_minutes: att.student?.balance_minutes ?? 0,
           status: att.status,
+          time_mode: att.time_mode ?? defaultTimeMode,
+          actual_minutes:
+            att.actual_minutes != null
+              ? String(att.actual_minutes)
+              : String(selectedClass.duration_minutes),
           notes: att.notes ?? "",
           previous_charged: att.charged_minutes,
           custom_minutes: "",
           already_recorded: true,
+          recorded_by_label:
+            att.recorder?.full_name || att.recorder?.email || null,
+          recorded_at: att.updated_at || att.recorded_at || null,
+          last_movement_id: att.last_movement_id ?? null,
         });
       }
     }
 
     return rows;
-  }, [selectedClass]);
+  }, [selectedClass, defaultTimeMode]);
 
   const [editsByKey, setEditsByKey] = useState<
-    Record<string, Partial<Pick<DraftRow, "status" | "notes" | "custom_minutes">>>
+    Record<
+      string,
+      Partial<
+        Pick<
+          DraftRow,
+          "status" | "time_mode" | "actual_minutes" | "notes" | "custom_minutes"
+        >
+      >
+    >
   >({});
 
   const drafts = useMemo<DraftRow[]>(() => {
@@ -144,7 +183,12 @@ export function AttendanceClient({
 
   function updateRow(
     studentId: string,
-    patch: Partial<Pick<DraftRow, "status" | "notes" | "custom_minutes">>
+    patch: Partial<
+      Pick<
+        DraftRow,
+        "status" | "time_mode" | "actual_minutes" | "notes" | "custom_minutes"
+      >
+    >
   ) {
     if (!selectedClass) return;
     const key = `${selectedClass.id}:${studentId}`;
@@ -152,6 +196,23 @@ export function AttendanceClient({
       ...prev,
       [key]: { ...prev[key], ...patch },
     }));
+  }
+
+  function computeRowExpectedMinutes(row: DraftRow, classDuration: number) {
+    if (role !== "instructor" && row.custom_minutes.trim() !== "") {
+      return Math.max(0, Number(row.custom_minutes) || 0);
+    }
+    if (row.status === "absent" && noShowAction === "keep_credit") return 0;
+    if (row.status === "cancelled_late" && lateCancelAction === "keep_credit")
+      return 0;
+
+    const rule = rules[row.status];
+    if (!rule?.deduct) return 0;
+
+    if (row.time_mode === "actual_minutes") {
+      return Math.max(0, Number(row.actual_minutes) || 0);
+    }
+    return computeExpectedChargeMinutes(classDuration, row.status, rules);
   }
 
   async function handleSave() {
@@ -166,6 +227,11 @@ export function AttendanceClient({
         student_id: d.student_id,
         status: d.status,
         notes: d.notes,
+        time_mode: d.time_mode,
+        actual_minutes:
+          d.time_mode === "actual_minutes"
+            ? Math.max(0, Number(d.actual_minutes) || 0)
+            : null,
         custom_minutes:
           d.custom_minutes.trim() !== "" ? Number(d.custom_minutes) : null,
       })),
@@ -198,7 +264,7 @@ export function AttendanceClient({
           Control de Asistencia
         </h1>
         <p className="text-sm text-slate-500">
-          Pasa lista por clase. Los descuentos y devoluciones se calculan automáticamente según las reglas configuradas y nunca se descuentan dos veces.
+          Elige consumir la duración programada o el tiempo real asistido. Cada descuento o corrección queda auditado sin duplicar cobros.
         </p>
       </div>
 
@@ -256,7 +322,6 @@ export function AttendanceClient({
         />
       ) : (
         <div className="space-y-4">
-          {/* Selected Class Info Banner */}
           <div className="card p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-gradient-to-r from-sky-50 to-white">
             <div>
               <div className="flex items-center gap-2 flex-wrap">
@@ -294,7 +359,7 @@ export function AttendanceClient({
             <EmptyState
               icon={CheckSquare}
               title="No hay alumnos inscritos en esta clase"
-              description="Inscribe alumnos desde el módulo Horarios y Clases para poder pasar lista."
+              description="Inscribe alumnos desde Horarios y Clases o espera reservas desde el portal de clientes."
               action={
                 role !== "instructor" ? (
                   <Link href="/clases" className="btn-primary">
@@ -307,14 +372,10 @@ export function AttendanceClient({
             <div className="card overflow-hidden">
               <div className="divide-y divide-slate-100">
                 {drafts.map((row) => {
-                  const expectedMinutes =
-                    row.custom_minutes.trim() !== ""
-                      ? Math.max(0, Number(row.custom_minutes) || 0)
-                      : computeExpectedChargeMinutes(
-                          selectedClass.duration_minutes,
-                          row.status,
-                          rules
-                        );
+                  const expectedMinutes = computeRowExpectedMinutes(
+                    row,
+                    selectedClass.duration_minutes
+                  );
                   const netDelta = expectedMinutes - row.previous_charged;
                   const projectedBalance = row.balance_minutes - netDelta;
                   const insufficient =
@@ -377,6 +438,17 @@ export function AttendanceClient({
                               </span>
                             ) : null}
                           </p>
+                          {row.already_recorded && row.recorded_at ? (
+                            <p className="text-[11px] text-slate-400 mt-0.5">
+                              Último registro: {formatDateTime(row.recorded_at)}
+                              {row.recorded_by_label
+                                ? ` por ${row.recorded_by_label}`
+                                : ""}
+                              {row.last_movement_id
+                                ? ` · Mov. #${row.last_movement_id.slice(0, 8)}`
+                                : ""}
+                            </p>
+                          ) : null}
                         </div>
 
                         {insufficient ? (
@@ -411,13 +483,54 @@ export function AttendanceClient({
                         })}
                       </div>
 
-                      {/* Notes + Optional Override for Admin/Reception */}
-                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                      {/* Time Mode (Scheduled vs Actual) + Notes */}
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+                        <div className="sm:col-span-4 flex items-center gap-2">
+                          <Clock className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                          <select
+                            value={row.time_mode}
+                            onChange={(e) =>
+                              updateRow(row.student_id, {
+                                time_mode: e.target.value as
+                                  | "scheduled_duration"
+                                  | "actual_minutes",
+                              })
+                            }
+                            aria-label="Modo de tiempo a descontar"
+                            className="input-field py-2 text-xs"
+                          >
+                            <option value="scheduled_duration">
+                              Duración programada ({selectedClass.duration_minutes} min)
+                            </option>
+                            <option value="actual_minutes">
+                              Tiempo real asistido (min)
+                            </option>
+                          </select>
+                        </div>
+
+                        {row.time_mode === "actual_minutes" ? (
+                          <div className="sm:col-span-2">
+                            <input
+                              type="number"
+                              min={0}
+                              max={360}
+                              value={row.actual_minutes}
+                              onChange={(e) =>
+                                updateRow(row.student_id, {
+                                  actual_minutes: e.target.value,
+                                })
+                              }
+                              placeholder="Min reales"
+                              className="input-field py-2 text-xs"
+                            />
+                          </div>
+                        ) : null}
+
                         <div
                           className={
-                            role === "instructor"
-                              ? "sm:col-span-4"
-                              : "sm:col-span-3"
+                            row.time_mode === "actual_minutes"
+                              ? "sm:col-span-6"
+                              : "sm:col-span-8"
                           }
                         >
                           <input
@@ -432,27 +545,6 @@ export function AttendanceClient({
                             className="input-field py-2 text-xs"
                           />
                         </div>
-                        {role !== "instructor" ? (
-                          <div>
-                            <input
-                              type="number"
-                              min={0}
-                              value={row.custom_minutes}
-                              onChange={(e) =>
-                                updateRow(row.student_id, {
-                                  custom_minutes: e.target.value,
-                                })
-                              }
-                              placeholder={`Auto (${computeExpectedChargeMinutes(
-                                selectedClass.duration_minutes,
-                                row.status,
-                                rules
-                              )} min)`}
-                              title="Anular minutos a descontar (solo Admin/Recepción)"
-                              className="input-field py-2 text-xs"
-                            />
-                          </div>
-                        ) : null}
                       </div>
                     </div>
                   );

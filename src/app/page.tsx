@@ -27,11 +27,14 @@ export default async function HomePage() {
   if (ctx.profile.must_change_password) {
     redirect("/cambiar-contrasena");
   }
-  if (ctx.profile.is_superadmin && !ctx.activeMembership) {
+  if (ctx.profile.is_superadmin && !ctx.activeMembership && ctx.clientLinks.length === 0) {
     redirect("/superadmin");
   }
   if (ctx.activeMembership) {
     redirect("/dashboard");
+  }
+  if (ctx.clientLinks.length > 0) {
+    redirect("/portal");
   }
   if (ctx.suspendedAcademy) {
     redirect("/academia-suspendida");

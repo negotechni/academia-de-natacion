@@ -4,6 +4,8 @@ import { NextResponse, type NextRequest } from "next/server";
 const PUBLIC_PATHS = [
   "/login",
   "/registro",
+  "/activar",
+  "/solicitar",
   "/auth/callback",
   "/api/superadmin/bootstrap",
 ];

@@ -4,7 +4,9 @@ import type {
   Academy,
   AcademyMembership,
   AcademySettings,
+  ClientStudentLink,
   Profile,
+  Student,
   UserRole,
 } from "./types";
 
@@ -15,7 +17,17 @@ export interface PlatformAuthContext {
   sessionRevoked: boolean;
   memberships: (AcademyMembership & { academy: Academy })[];
   activeMembership: (AcademyMembership & { academy: Academy }) | null;
+  clientLinks: (ClientStudentLink & { academy: Academy; student: Student })[];
   suspendedAcademy: Academy | null;
+}
+
+export interface ClientPortalContext {
+  userId: string;
+  email: string;
+  profile: Profile;
+  links: (ClientStudentLink & { academy: Academy; student: Student })[];
+  hasStaffAccess: boolean;
+  isSuperadmin: boolean;
 }
 
 export interface AcademyStaffContext {
@@ -41,8 +53,13 @@ export const DEFAULT_SETTINGS: Omit<AcademySettings, "academy_id"> = {
   default_class_duration_minutes: 60,
   low_balance_threshold_minutes: 120,
   expiring_soon_days: 7,
-  cancellation_notice_hours: 12,
+  cancellation_notice_hours: 24,
   allow_negative_balance: false,
+  enforce_level_compatibility: false,
+  enable_waitlist: true,
+  late_cancellation_action: "consume_credit",
+  no_show_action: "consume_credit",
+  attendance_time_mode: "scheduled_duration",
   attendance_deduction_rules: {
     present: { label: "Presente", deduct: true, percent: 100 },
     late: { label: "Tarde", deduct: true, percent: 100 },
@@ -141,11 +158,20 @@ export async function getPlatformAuthContext(): Promise<PlatformAuthContext | nu
     }
   }
 
-  const { data: membershipsData } = await supabase
-    .from("academy_memberships")
-    .select("*, academy:academies(*)")
-    .eq("profile_id", user.id)
-    .order("created_at", { ascending: true });
+  const [{ data: membershipsData }, { data: clientLinksData }] =
+    await Promise.all([
+      supabase
+        .from("academy_memberships")
+        .select("*, academy:academies(*)")
+        .eq("profile_id", user.id)
+        .order("created_at", { ascending: true }),
+      supabase
+        .from("client_student_links")
+        .select("*, academy:academies(*), student:students(*)")
+        .eq("profile_id", user.id)
+        .eq("status", "active")
+        .order("created_at", { ascending: true }),
+    ]);
 
   const allMemberships = (
     (membershipsData ?? []) as Array<
@@ -159,6 +185,28 @@ export async function getPlatformAuthContext(): Promise<PlatformAuthContext | nu
     .filter((m): m is AcademyMembership & { academy: Academy } =>
       Boolean(m.academy)
     );
+
+  const allClientLinks = (
+    (clientLinksData ?? []) as Array<
+      ClientStudentLink & {
+        academy: Academy | Academy[] | null;
+        student: Student | Student[] | null;
+      }
+    >
+  )
+    .map((l) => ({
+      ...l,
+      academy: Array.isArray(l.academy) ? l.academy[0] : l.academy,
+      student: Array.isArray(l.student) ? l.student[0] : l.student,
+    }))
+    .filter(
+      (l): l is ClientStudentLink & { academy: Academy; student: Student } =>
+        Boolean(l.academy && l.student)
+    );
+
+  const activeClientLinks = allClientLinks.filter(
+    (l) => l.academy.status === "active"
+  );
 
   const activeMemberships = allMemberships.filter(
     (m) => m.status === "active" && m.academy.status === "active"
@@ -176,6 +224,9 @@ export async function getPlatformAuthContext(): Promise<PlatformAuthContext | nu
       m.status === "active" &&
       (m.academy.status === "suspended" || m.academy.status === "archived")
   );
+  const suspendedClientLink = allClientLinks.find(
+    (l) => l.academy.status === "suspended" || l.academy.status === "archived"
+  );
 
   return {
     userId: user.id,
@@ -184,7 +235,9 @@ export async function getPlatformAuthContext(): Promise<PlatformAuthContext | nu
     sessionRevoked,
     memberships: activeMemberships,
     activeMembership,
-    suspendedAcademy: suspendedMembership?.academy ?? null,
+    clientLinks: activeClientLinks,
+    suspendedAcademy:
+      suspendedMembership?.academy ?? suspendedClientLink?.academy ?? null,
   };
 }
 
@@ -266,6 +319,9 @@ export async function requireActiveStaff(
   if (!pctx.activeMembership) {
     if (pctx.profile.is_superadmin) {
       redirect("/superadmin");
+    }
+    if (pctx.clientLinks.length > 0) {
+      redirect("/portal");
     }
     if (pctx.suspendedAcademy) {
       redirect("/academia-suspendida");
@@ -354,6 +410,37 @@ export async function verifyActionRole(
       memberships: pctx.memberships,
       instructorId: null,
     },
+  };
+}
+
+export async function requireClientPortal(): Promise<ClientPortalContext> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) redirect("/login");
+
+  const pctx = await getPlatformAuthContext();
+  if (!pctx) redirect("/login?error=profile_unavailable");
+  if (pctx.sessionRevoked) redirect("/login?error=session_revoked");
+  if (pctx.profile.platform_status === "suspended") redirect("/acceso-suspendido");
+  if (pctx.profile.must_change_password) redirect("/cambiar-contrasena");
+
+  if (pctx.clientLinks.length === 0) {
+    if (pctx.suspendedAcademy) redirect("/academia-suspendida");
+    if (pctx.activeMembership) redirect("/dashboard");
+    if (pctx.profile.is_superadmin) redirect("/superadmin");
+    redirect("/pendiente");
+  }
+
+  return {
+    userId: pctx.userId,
+    email: pctx.email,
+    profile: pctx.profile,
+    links: pctx.clientLinks,
+    hasStaffAccess: Boolean(pctx.activeMembership),
+    isSuperadmin: pctx.profile.is_superadmin,
   };
 }
 
