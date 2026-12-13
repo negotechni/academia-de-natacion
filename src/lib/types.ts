@@ -344,7 +344,7 @@ export interface ClassRecurrenceRule {
   capacity: number;
   lane_or_pool: string | null;
   start_date: string;
-  end_date: string;
+  end_date: string | null;
   notes: string | null;
   is_active: boolean;
   is_demo: boolean;

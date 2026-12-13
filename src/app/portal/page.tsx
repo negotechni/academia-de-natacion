@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { getAcademySettings, requireClientPortal } from "@/lib/auth";
-import { addDaysISO, todayISO } from "@/lib/format";
+import { addDaysISO, todayInTimezoneISO } from "@/lib/format";
 import type {
   AttendanceRecord,
   BalanceMovement,
@@ -26,12 +26,12 @@ export default async function ClientPortalPage({
   const student = activeLink.student;
   const academy = activeLink.academy;
 
-  const today = todayISO();
-  const until = addDaysISO(today, 30);
+  const settings = await getAcademySettings(academy.id);
+  const today = todayInTimezoneISO(settings.timezone || academy.timezone);
+  const until = addDaysISO(today, 60);
 
-  const [settings, classesRes, packagesRes, enrollmentsRes, attendancesRes, movementsRes] =
+  const [classesRes, packagesRes, enrollmentsRes, attendancesRes, movementsRes] =
     await Promise.all([
-      getAcademySettings(academy.id),
       supabase.rpc("client_list_available_classes", {
         p_student_id: student.id,
         p_from_date: today,
@@ -66,6 +66,13 @@ export default async function ClientPortalPage({
         .order("created_at", { ascending: false })
         .limit(50),
     ]);
+
+  if (classesRes.error) {
+    console.error(
+      "[Portal] Error loading client_list_available_classes:",
+      classesRes.error.message
+    );
+  }
 
   const availableClasses = (
     (classesRes.data ?? []) as ClientAvailableClass[]

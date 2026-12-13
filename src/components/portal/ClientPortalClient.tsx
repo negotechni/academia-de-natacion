@@ -457,7 +457,7 @@ export function ClientPortalClient({
             <div className="card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-bold text-slate-900">
-                  Clases disponibles (próximos 30 días)
+                  Clases disponibles (próximos 60 días)
                 </h2>
                 <p className="text-xs text-slate-500">
                   {settings.enforce_level_compatibility

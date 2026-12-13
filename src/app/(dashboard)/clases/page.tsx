@@ -17,6 +17,9 @@ export default async function ClassesPage() {
     createClient(),
   ]);
 
+  // Keep active indefinite weekly recurrences materialized for the next 90 days
+  await supabase.rpc("extend_indefinite_recurrences", { p_horizon_days: 90 });
+
   const [classesRes, rulesRes, instructorsRes, studentsRes] = await Promise.all([
     supabase
       .from("classes")
@@ -30,18 +33,21 @@ export default async function ClassesPage() {
         )
       `
       )
+      .eq("academy_id", ctx.academyId)
       .order("class_date", { ascending: true })
       .order("start_time", { ascending: true })
-      .limit(250),
+      .limit(450),
 
     supabase
       .from("class_recurrence_rules")
       .select("*, instructor:instructors(id, full_name)")
+      .eq("academy_id", ctx.academyId)
       .order("created_at", { ascending: false }),
 
     supabase
       .from("instructors")
       .select("id, full_name, is_active")
+      .eq("academy_id", ctx.academyId)
       .order("full_name", { ascending: true }),
 
     ctx.role !== "instructor"

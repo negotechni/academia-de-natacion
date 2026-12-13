@@ -103,6 +103,7 @@ export async function saveClassAction(input: ClassInput): Promise<ActionResult> 
   revalidatePath("/clases");
   revalidatePath("/asistencia");
   revalidatePath("/dashboard");
+  revalidatePath("/portal");
 
   return {
     ok: true,
@@ -125,15 +126,22 @@ const recurrenceSchema = z
     capacity: z.coerce.number().int().min(1).max(100),
     lane_or_pool: z.string().trim().optional().or(z.literal("")),
     start_date: z.string().min(10, "Fecha inicial inválida."),
-    end_date: z.string().min(10, "Fecha final inválida."),
+    is_indefinite: z.boolean().default(false),
+    end_date: z.string().optional().nullable(),
     notes: z.string().trim().optional().or(z.literal("")),
   })
   .refine((d) => d.end_time > d.start_time, {
     message: "La hora de finalización debe ser posterior a la hora de inicio.",
   })
-  .refine((d) => d.end_date >= d.start_date, {
-    message: "La fecha final debe ser igual o posterior a la fecha inicial.",
-  });
+  .refine(
+    (d) =>
+      d.is_indefinite ||
+      (Boolean(d.end_date) && (d.end_date as string) >= d.start_date),
+    {
+      message:
+        "Indica una fecha final igual o posterior a la inicial, o marca la serie como sin fecha límite.",
+    }
+  );
 
 export type RecurrenceInput = z.infer<typeof recurrenceSchema>;
 
@@ -168,7 +176,7 @@ export async function createRecurrenceAndGenerateAction(
       capacity: d.capacity,
       lane_or_pool: d.lane_or_pool || null,
       start_date: d.start_date,
-      end_date: d.end_date,
+      end_date: d.is_indefinite ? null : d.end_date || null,
       notes: d.notes || null,
       created_by: auth.ctx.userId,
     })
@@ -193,18 +201,161 @@ export async function createRecurrenceAndGenerateAction(
     created: number;
     skipped_existing: number;
     skipped_conflicts: number;
+    generated_until?: string | null;
   };
 
   revalidatePath("/clases");
   revalidatePath("/dashboard");
+  revalidatePath("/portal");
 
   return {
     ok: true,
-    message: `Recurrencia creada: ${stats.created} clase(s) generada(s)${
+    message: `Recurrencia ${d.is_indefinite ? "indefinida " : ""}creada: ${
+      stats.created
+    } clase(s) generada(s)${
+      d.is_indefinite ? " (próximos 90 días, se extiende automáticamente)" : ""
+    }${
       stats.skipped_conflicts > 0
         ? `, ${stats.skipped_conflicts} omitida(s) por conflicto de horario del instructor`
         : ""
     }.`,
+  };
+}
+
+const updateSeriesSchema = z
+  .object({
+    rule_id: z.string().uuid(),
+    scope: z.enum(["all_scheduled", "this_and_following"]),
+    from_date: z.string().optional().nullable(),
+    title: z.string().trim().min(2, "Título obligatorio."),
+    start_time: z.string().min(5, "Hora de inicio inválida."),
+    end_time: z.string().min(5, "Hora de finalización inválida."),
+    instructor_id: z.string().uuid().optional().or(z.literal("")),
+    level_code: z.string().trim().min(1, "Nivel requerido."),
+    capacity: z.coerce.number().int().min(1).max(100),
+    lane_or_pool: z.string().trim().optional().or(z.literal("")),
+    notes: z.string().trim().optional().or(z.literal("")),
+    status: z.enum(["scheduled", "cancelled"]).default("scheduled"),
+    days_of_week: z.array(z.number().int().min(0).max(6)).min(1).optional(),
+    start_date: z.string().optional().nullable(),
+    end_date: z.string().optional().nullable(),
+    is_indefinite: z.boolean().optional().nullable(),
+    include_exceptions: z.boolean().default(false),
+  })
+  .refine((d) => d.end_time > d.start_time, {
+    message: "La hora de finalización debe ser posterior a la hora de inicio.",
+  });
+
+export type UpdateRecurrenceSeriesInput = z.infer<typeof updateSeriesSchema>;
+
+export async function updateRecurrenceSeriesAction(
+  input: UpdateRecurrenceSeriesInput
+): Promise<ActionResult> {
+  const auth = await verifyActionRole(["admin", "reception"]);
+  if (!auth.ok) return { ok: false, error: auth.error };
+
+  const parsed = updateSeriesSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error:
+        parsed.error.issues[0]?.message ?? "Revisa los datos de la serie.",
+    };
+  }
+
+  const d = parsed.data;
+  if (
+    d.is_indefinite === false &&
+    d.start_date &&
+    d.end_date &&
+    d.end_date < d.start_date
+  ) {
+    return {
+      ok: false,
+      error: "La fecha final debe ser igual o posterior a la fecha inicial.",
+    };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("update_recurring_class_series", {
+    p_rule_id: d.rule_id,
+    p_scope: d.scope,
+    p_from_date: d.from_date || null,
+    p_title: d.title,
+    p_start_time: d.start_time,
+    p_end_time: d.end_time,
+    p_instructor_id: d.instructor_id || null,
+    p_clear_instructor: !d.instructor_id,
+    p_level_code: d.level_code,
+    p_capacity: d.capacity,
+    p_lane_or_pool: d.lane_or_pool ?? "",
+    p_notes: d.notes ?? "",
+    p_status: d.status,
+    p_days_of_week: d.days_of_week ?? null,
+    p_start_date: d.start_date || null,
+    p_end_date: d.is_indefinite ? null : d.end_date || null,
+    p_is_indefinite:
+      d.is_indefinite === undefined ? null : d.is_indefinite,
+    p_include_exceptions: d.include_exceptions,
+  });
+
+  if (error) return { ok: false, error: error.message };
+
+  const res = data as {
+    updated_classes: number;
+    removed_empty_classes: number;
+    created_classes: number;
+    skipped_conflicts: number;
+  };
+
+  revalidatePath("/clases");
+  revalidatePath("/asistencia");
+  revalidatePath("/dashboard");
+  revalidatePath("/portal");
+
+  const extras: string[] = [];
+  if (res.created_classes > 0)
+    extras.push(`${res.created_classes} nueva(s) generada(s)`);
+  if (res.removed_empty_classes > 0)
+    extras.push(`${res.removed_empty_classes} sin inscritos retirada(s)`);
+  if (res.skipped_conflicts > 0)
+    extras.push(`${res.skipped_conflicts} omitida(s) por conflicto`);
+
+  return {
+    ok: true,
+    message: `Serie actualizada: ${res.updated_classes} clase(s) programada(s) modificada(s)${
+      extras.length > 0 ? ` (${extras.join(", ")})` : ""
+    }.`,
+  };
+}
+
+export async function toggleRecurrenceActiveAction(
+  ruleId: string,
+  isActive: boolean
+): Promise<ActionResult> {
+  const auth = await verifyActionRole(["admin", "reception"]);
+  if (!auth.ok) return { ok: false, error: auth.error };
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("class_recurrence_rules")
+    .update({ is_active: isActive })
+    .eq("id", ruleId)
+    .eq("academy_id", auth.ctx.academyId);
+
+  if (error) return { ok: false, error: error.message };
+
+  if (isActive) {
+    await supabase.rpc("generate_recurring_classes", { p_rule_id: ruleId });
+  }
+
+  revalidatePath("/clases");
+  revalidatePath("/portal");
+  return {
+    ok: true,
+    message: isActive
+      ? "Serie reactivada y sincronizada."
+      : "Serie pausada (no generará nuevas fechas futuras; las clases ya creadas se conservan).",
   };
 }
 
@@ -228,6 +379,7 @@ export async function regenerateRecurrenceAction(
   };
 
   revalidatePath("/clases");
+  revalidatePath("/portal");
   return {
     ok: true,
     message: `Sincronización completada: ${stats.created} nueva(s), ${stats.skipped_existing} ya existente(s), ${stats.skipped_conflicts} conflicto(s).`,
@@ -252,6 +404,7 @@ export async function enrollStudentAction(
   revalidatePath("/clases");
   revalidatePath("/asistencia");
   revalidatePath("/dashboard");
+  revalidatePath("/portal");
 
   return { ok: true, message: "Alumno inscrito en la clase." };
 }
@@ -276,6 +429,7 @@ export async function cancelEnrollmentAction(
   revalidatePath("/clases");
   revalidatePath("/asistencia");
   revalidatePath("/dashboard");
+  revalidatePath("/portal");
 
   return { ok: true, message: "Inscripción cancelada." };
 }

@@ -83,6 +83,20 @@ export function todayISO(): string {
   return `${y}-${m}-${d}`;
 }
 
+export function todayInTimezoneISO(timeZone?: string | null): string {
+  if (!timeZone) return todayISO();
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+  } catch {
+    return todayISO();
+  }
+}
+
 export function addDaysISO(baseISO: string, days: number): string {
   const [y, m, d] = baseISO.split("-").map(Number);
   const dt = new Date(y, m - 1, d + days);

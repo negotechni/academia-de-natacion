@@ -8,8 +8,11 @@ import {
   CheckSquare,
   ChevronLeft,
   ChevronRight,
+  Infinity as InfinityIcon,
   List,
+  PauseCircle,
   Pencil,
+  PlayCircle,
   Plus,
   RefreshCw,
   Repeat,
@@ -24,6 +27,8 @@ import {
   enrollStudentAction,
   regenerateRecurrenceAction,
   saveClassAction,
+  toggleRecurrenceActiveAction,
+  updateRecurrenceSeriesAction,
 } from "@/actions/classes";
 import {
   addDaysISO,
@@ -84,6 +89,10 @@ export function ClassesClient({
   // Class modal
   const [classModalOpen, setClassModalOpen] = useState(false);
   const [editingClass, setEditingClass] = useState<ClassSession | null>(null);
+  const [cEditScope, setCEditScope] = useState<
+    "single" | "this_and_following" | "all_scheduled"
+  >("single");
+  const [cIncludeExceptions, setCIncludeExceptions] = useState(false);
   const [cTitle, setCTitle] = useState("");
   const [cDate, setCDate] = useState(todayISO());
   const [cStart, setCStart] = useState("09:00");
@@ -98,8 +107,11 @@ export function ClassesClient({
   const [cNotes, setCNotes] = useState("");
   const [cSaving, setCSaving] = useState(false);
 
-  // Recurrence modal
+  // Recurrence modal (Create or Edit full series)
   const [recModalOpen, setRecModalOpen] = useState(false);
+  const [editingRule, setEditingRule] = useState<ClassRecurrenceRule | null>(
+    null
+  );
   const [rTitle, setRTitle] = useState("");
   const [rInst, setRInst] = useState("");
   const [rLevel, setRLevel] = useState(levels[0]?.code ?? "principiante");
@@ -109,8 +121,10 @@ export function ClassesClient({
   const [rCapacity, setRCapacity] = useState("6");
   const [rLane, setRLane] = useState("");
   const [rStartDate, setRStartDate] = useState(todayISO());
+  const [rIsIndefinite, setRIsIndefinite] = useState(false);
   const [rEndDate, setREndDate] = useState(() => addDaysISO(todayISO(), 28));
   const [rNotes, setRNotes] = useState("");
+  const [rIncludeExceptions, setRIncludeExceptions] = useState(false);
   const [rSaving, setRSaving] = useState(false);
 
   // Enrollment modal
@@ -153,6 +167,8 @@ export function ClassesClient({
 
   function openNewClass(dateOverride?: string) {
     setEditingClass(null);
+    setCEditScope("single");
+    setCIncludeExceptions(false);
     setCTitle("");
     setCDate(dateOverride ?? todayISO());
     setCStart("09:00");
@@ -168,6 +184,8 @@ export function ClassesClient({
 
   function openEditClass(cls: ClassSession) {
     setEditingClass(cls);
+    setCEditScope("single");
+    setCIncludeExceptions(false);
     setCTitle(cls.title);
     setCDate(cls.class_date);
     setCStart(formatTime(cls.start_time));
@@ -181,10 +199,75 @@ export function ClassesClient({
     setClassModalOpen(true);
   }
 
+  function openNewRecurrence() {
+    setEditingRule(null);
+    setRTitle("");
+    setRInst(activeInstructors[0]?.id ?? "");
+    setRLevel(levels[0]?.code ?? "principiante");
+    setRDays([1, 3, 5]);
+    setRStart("08:00");
+    setREnd(computeEndTime("08:00", defaultDurationMinutes));
+    setRCapacity("6");
+    setRLane("");
+    setRStartDate(todayISO());
+    setRIsIndefinite(false);
+    setREndDate(addDaysISO(todayISO(), 28));
+    setRNotes("");
+    setRIncludeExceptions(false);
+    setRecModalOpen(true);
+  }
+
+  function openEditRecurrence(rule: ClassRecurrenceRule) {
+    setEditingRule(rule);
+    setRTitle(rule.title);
+    setRInst(rule.instructor_id ?? "");
+    setRLevel(rule.level_code);
+    setRDays([...rule.days_of_week].sort());
+    setRStart(formatTime(rule.start_time));
+    setREnd(formatTime(rule.end_time));
+    setRCapacity(String(rule.capacity));
+    setRLane(rule.lane_or_pool ?? "");
+    setRStartDate(rule.start_date);
+    setRIsIndefinite(!rule.end_date);
+    setREndDate(rule.end_date ?? addDaysISO(rule.start_date, 28));
+    setRNotes(rule.notes ?? "");
+    setRIncludeExceptions(false);
+    setRecModalOpen(true);
+  }
+
   async function handleSaveClass(e: React.FormEvent) {
     e.preventDefault();
     setCSaving(true);
     setFeedback(null);
+
+    if (editingClass?.recurrence_rule_id && cEditScope !== "single") {
+      const res = await updateRecurrenceSeriesAction({
+        rule_id: editingClass.recurrence_rule_id,
+        scope: cEditScope,
+        from_date:
+          cEditScope === "this_and_following" ? editingClass.class_date : null,
+        title: cTitle,
+        start_time: cStart,
+        end_time: cEnd,
+        instructor_id: cInst,
+        level_code: cLevel,
+        capacity: Number(cCapacity),
+        lane_or_pool: cLane,
+        notes: cNotes,
+        status: cStatus === "cancelled" ? "cancelled" : "scheduled",
+        include_exceptions: cIncludeExceptions,
+      });
+      setCSaving(false);
+      if (!res.ok) {
+        setFeedback({ type: "error", text: res.error ?? "No se pudo actualizar la serie." });
+        return;
+      }
+      setClassModalOpen(false);
+      setFeedback({ type: "success", text: res.message ?? "Serie actualizada." });
+      router.refresh();
+      return;
+    }
+
     const res = await saveClassAction({
       id: editingClass?.id,
       title: cTitle,
@@ -219,6 +302,44 @@ export function ClassesClient({
     e.preventDefault();
     setRSaving(true);
     setFeedback(null);
+
+    if (editingRule) {
+      const res = await updateRecurrenceSeriesAction({
+        rule_id: editingRule.id,
+        scope: "all_scheduled",
+        title: rTitle,
+        instructor_id: rInst,
+        level_code: rLevel,
+        days_of_week: rDays,
+        start_time: rStart,
+        end_time: rEnd,
+        capacity: Number(rCapacity),
+        lane_or_pool: rLane,
+        start_date: rStartDate,
+        end_date: rIsIndefinite ? null : rEndDate,
+        is_indefinite: rIsIndefinite,
+        notes: rNotes,
+        status: "scheduled",
+        include_exceptions: rIncludeExceptions,
+      });
+      setRSaving(false);
+      if (!res.ok) {
+        setFeedback({
+          type: "error",
+          text: res.error ?? "No se pudo actualizar la serie.",
+        });
+        return;
+      }
+      setRecModalOpen(false);
+      setEditingRule(null);
+      setFeedback({
+        type: "success",
+        text: res.message ?? "Serie actualizada correctamente.",
+      });
+      router.refresh();
+      return;
+    }
+
     const res = await createRecurrenceAndGenerateAction({
       title: rTitle,
       instructor_id: rInst,
@@ -229,7 +350,8 @@ export function ClassesClient({
       capacity: Number(rCapacity),
       lane_or_pool: rLane,
       start_date: rStartDate,
-      end_date: rEndDate,
+      is_indefinite: rIsIndefinite,
+      end_date: rIsIndefinite ? null : rEndDate,
       notes: rNotes,
     });
     setRSaving(false);
@@ -241,6 +363,17 @@ export function ClassesClient({
     setRTitle("");
     setFeedback({ type: "success", text: res.message ?? "Clases generadas." });
     router.refresh();
+  }
+
+  async function handleToggleRecurrenceActive(rule: ClassRecurrenceRule) {
+    setFeedback(null);
+    const res = await toggleRecurrenceActiveAction(rule.id, !rule.is_active);
+    if (res.ok) {
+      setFeedback({ type: "success", text: res.message ?? "Actualizado." });
+      router.refresh();
+    } else {
+      setFeedback({ type: "error", text: res.error ?? "Error al cambiar estado." });
+    }
   }
 
   async function handleRegenerate(ruleId: string) {
@@ -301,7 +434,7 @@ export function ClassesClient({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => setRecModalOpen(true)}
+              onClick={openNewRecurrence}
               className="btn-secondary"
             >
               <Repeat className="h-4 w-4" /> Recurrencia semanal
@@ -719,11 +852,11 @@ export function ClassesClient({
           <EmptyState
             icon={Repeat}
             title="Sin series semanales creadas"
-            description="Crea una regla recurrente (por ejemplo Lunes, Miércoles y Viernes) para generar clases automáticamente sin duplicados."
+            description="Crea una regla recurrente (con fecha final o sin fecha límite) para generar clases automáticamente sin duplicados."
             action={
               <button
                 type="button"
-                onClick={() => setRecModalOpen(true)}
+                onClick={openNewRecurrence}
                 className="btn-primary"
               >
                 <Repeat className="h-4 w-4" /> Crear recurrencia semanal
@@ -734,19 +867,36 @@ export function ClassesClient({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {recurrenceRules.map((rule) => {
               const level = getLevelInfo(levels, rule.level_code);
+              const isIndefinite = !rule.end_date;
               return (
-                <div key={rule.id} className="card p-5 space-y-3">
+                <div
+                  key={rule.id}
+                  className={`card p-5 space-y-3 ${
+                    !rule.is_active ? "opacity-75 bg-slate-50/70" : ""
+                  }`}
+                >
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <h3 className="font-bold text-slate-900">
                           {rule.title}
                         </h3>
+                        {isIndefinite ? (
+                          <StatusBadge tone="emerald">
+                            <span className="inline-flex items-center gap-1">
+                              <InfinityIcon className="h-3 w-3" /> Sin fecha límite
+                            </span>
+                          </StatusBadge>
+                        ) : null}
+                        {!rule.is_active ? (
+                          <StatusBadge tone="amber">Pausada</StatusBadge>
+                        ) : null}
                         {rule.is_demo ? <DemoBadge /> : null}
                       </div>
                       <p className="text-xs text-slate-500 mt-0.5">
                         Instructor: {rule.instructor?.full_name ?? "Sin asignar"} ·{" "}
                         {level.name}
+                        {rule.lane_or_pool ? ` · ${rule.lane_or_pool}` : ""}
                       </p>
                     </div>
                     <StatusBadge tone="sky">
@@ -765,17 +915,51 @@ export function ClassesClient({
                     ))}
                   </div>
 
-                  <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-600">
-                    <span>
-                      Del {formatDate(rule.start_date)} al{" "}
-                      {formatDate(rule.end_date)} · Cupo {rule.capacity}
-                    </span>
+                  <div className="text-xs text-slate-600">
+                    {isIndefinite ? (
+                      <span>
+                        Desde el <strong>{formatDate(rule.start_date)}</strong> ·{" "}
+                        <strong>Sin fecha límite</strong> (se extiende automáticamente 90 días) · Cupo {rule.capacity}
+                      </span>
+                    ) : (
+                      <span>
+                        Del <strong>{formatDate(rule.start_date)}</strong> al{" "}
+                        <strong>{formatDate(rule.end_date)}</strong> · Cupo{" "}
+                        {rule.capacity}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => openEditRecurrence(rule)}
+                      className="btn-primary text-xs py-1.5 px-3"
+                    >
+                      <Pencil className="h-3.5 w-3.5" /> Editar toda la serie
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleRegenerate(rule.id)}
                       className="btn-secondary text-xs py-1.5 px-3"
                     >
-                      <RefreshCw className="h-3.5 w-3.5" /> Sincronizar sin duplicar
+                      <RefreshCw className="h-3.5 w-3.5" />{" "}
+                      {isIndefinite ? "Extender 90 días" : "Sincronizar"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleRecurrenceActive(rule)}
+                      className="btn-secondary text-xs py-1.5 px-3"
+                    >
+                      {rule.is_active ? (
+                        <>
+                          <PauseCircle className="h-3.5 w-3.5 text-amber-600" /> Pausar
+                        </>
+                      ) : (
+                        <>
+                          <PlayCircle className="h-3.5 w-3.5 text-emerald-600" /> Reactivar
+                        </>
+                      )}
                     </button>
                   </div>
                 </div>
@@ -799,8 +983,8 @@ export function ClassesClient({
                   {editingClass ? "Editar clase" : "Programar nueva clase"}
                 </h2>
                 {editingClass?.recurrence_rule_id ? (
-                  <p className="text-xs text-amber-700">
-                    Esta clase pertenece a una serie semanal; los cambios se marcarán como excepción individual.
+                  <p className="text-xs text-sky-700 mt-0.5">
+                    Esta clase pertenece a una serie semanal. Elige si quieres editar solo esta fecha o aplicar el cambio a toda la serie.
                   </p>
                 ) : null}
               </div>
@@ -814,6 +998,95 @@ export function ClassesClient({
             </div>
 
             <form onSubmit={handleSaveClass} className="space-y-4">
+              {editingClass?.recurrence_rule_id ? (
+                <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-sky-950">
+                      ¿A qué clases deseas aplicar los cambios?
+                    </p>
+                    {(() => {
+                      const parentRule = recurrenceRules.find(
+                        (r) => r.id === editingClass.recurrence_rule_id
+                      );
+                      return parentRule ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setClassModalOpen(false);
+                            openEditRecurrence(parentRule);
+                          }}
+                          className="text-[11px] font-semibold text-sky-700 hover:underline cursor-pointer"
+                        >
+                          Cambiar días o fecha límite →
+                        </button>
+                      ) : null;
+                    })()}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {[
+                      {
+                        id: "single",
+                        title: "Solo esta clase",
+                        desc: "Excepción individual",
+                      },
+                      {
+                        id: "this_and_following",
+                        title: "Esta y siguientes",
+                        desc: `Desde ${formatDate(editingClass.class_date)}`,
+                      },
+                      {
+                        id: "all_scheduled",
+                        title: "Toda la serie",
+                        desc: "Todas las programadas",
+                      },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setCEditScope(
+                            opt.id as
+                              | "single"
+                              | "this_and_following"
+                              | "all_scheduled"
+                          );
+                          if (opt.id !== "single" && cStatus === "completed") {
+                            setCStatus("scheduled");
+                          }
+                        }}
+                        className={`rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
+                          cEditScope === opt.id
+                            ? "border-sky-600 bg-sky-600 text-white shadow-xs"
+                            : "border-sky-200 bg-white text-slate-700 hover:border-sky-400"
+                        }`}
+                      >
+                        <p className="text-xs font-bold">{opt.title}</p>
+                        <p
+                          className={`text-[11px] ${
+                            cEditScope === opt.id
+                              ? "text-sky-100"
+                              : "text-slate-500"
+                          }`}
+                        >
+                          {opt.desc}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                  {cEditScope !== "single" ? (
+                    <label className="flex items-center gap-2 text-xs text-sky-900 cursor-pointer pt-1">
+                      <input
+                        type="checkbox"
+                        checked={cIncludeExceptions}
+                        onChange={(e) => setCIncludeExceptions(e.target.checked)}
+                        className="h-3.5 w-3.5 rounded border-sky-300 text-sky-600"
+                      />
+                      Sobrescribir también clases que fueron editadas individualmente antes
+                    </label>
+                  ) : null}
+                </div>
+              ) : null}
+
               <div>
                 <label className="label-field">Título de la clase *</label>
                 <input
@@ -828,13 +1101,16 @@ export function ClassesClient({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="label-field">Fecha *</label>
+                  <label className="label-field">
+                    Fecha {cEditScope === "single" ? "*" : "(por serie)"}
+                  </label>
                   <input
                     type="date"
-                    required
+                    required={cEditScope === "single"}
+                    disabled={cEditScope !== "single"}
                     value={cDate}
                     onChange={(e) => setCDate(e.target.value)}
-                    className="input-field"
+                    className="input-field disabled:bg-slate-100 disabled:text-slate-500"
                   />
                 </div>
                 <div>
@@ -933,7 +1209,9 @@ export function ClassesClient({
                     className="input-field"
                   >
                     <option value="scheduled">Programada</option>
-                    <option value="completed">Completada</option>
+                    {cEditScope === "single" ? (
+                      <option value="completed">Completada</option>
+                    ) : null}
                     <option value="cancelled">Cancelada</option>
                   </select>
                 </div>
@@ -958,7 +1236,13 @@ export function ClassesClient({
                   Cancelar
                 </button>
                 <button type="submit" disabled={cSaving} className="btn-primary">
-                  {cSaving ? "Guardando..." : "Guardar clase"}
+                  {cSaving
+                    ? "Guardando..."
+                    : cEditScope === "all_scheduled"
+                      ? "Aplicar a toda la serie"
+                      : cEditScope === "this_and_following"
+                        ? "Aplicar a esta y siguientes"
+                        : "Guardar clase"}
                 </button>
               </div>
             </form>
@@ -966,7 +1250,7 @@ export function ClassesClient({
         </div>
       ) : null}
 
-      {/* MODAL: Create Weekly Recurrence */}
+      {/* MODAL: Create or Edit Weekly Recurrence */}
       {recModalOpen ? (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs overflow-y-auto"
@@ -975,12 +1259,24 @@ export function ClassesClient({
         >
           <div className="my-8 w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl border border-slate-200">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3 mb-4">
-              <h2 className="text-lg font-bold text-slate-900">
-                Crear serie semanal recurrente
-              </h2>
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">
+                  {editingRule
+                    ? "Editar serie semanal completa"
+                    : "Crear serie semanal recurrente"}
+                </h2>
+                {editingRule ? (
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Actualiza de un solo todas las clases programadas de esta serie y sincroniza los días/fechas sin perder inscripciones.
+                  </p>
+                ) : null}
+              </div>
               <button
                 type="button"
-                onClick={() => setRecModalOpen(false)}
+                onClick={() => {
+                  setRecModalOpen(false);
+                  setEditingRule(null);
+                }}
                 className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
               >
                 <X className="h-5 w-5" />
@@ -1023,6 +1319,24 @@ export function ClassesClient({
                 </div>
               </div>
 
+              <label className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={rIsIndefinite}
+                  onChange={(e) => setRIsIndefinite(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-emerald-400 text-emerald-600"
+                />
+                <span className="text-xs text-emerald-950">
+                  <strong className="inline-flex items-center gap-1">
+                    <InfinityIcon className="h-3.5 w-3.5 text-emerald-700" />
+                    Sin fecha límite (recurrencia indefinida)
+                  </strong>
+                  <span className="block text-[11px] text-emerald-800 mt-0.5">
+                    Genera automáticamente los próximos 90 días y sigue extendiéndose sola sin necesidad de recrear la serie.
+                  </span>
+                </span>
+              </label>
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="label-field">Desde fecha *</label>
@@ -1035,14 +1349,23 @@ export function ClassesClient({
                   />
                 </div>
                 <div>
-                  <label className="label-field">Hasta fecha *</label>
-                  <input
-                    type="date"
-                    required
-                    value={rEndDate}
-                    onChange={(e) => setREndDate(e.target.value)}
-                    className="input-field"
-                  />
+                  <label className="label-field">
+                    {rIsIndefinite ? "Hasta fecha (sin límite)" : "Hasta fecha *"}
+                  </label>
+                  {rIsIndefinite ? (
+                    <div className="input-field bg-slate-50 text-slate-500 flex items-center gap-1.5 text-xs">
+                      <InfinityIcon className="h-3.5 w-3.5 text-emerald-600" />
+                      Indefinida (continua)
+                    </div>
+                  ) : (
+                    <input
+                      type="date"
+                      required
+                      value={rEndDate}
+                      onChange={(e) => setREndDate(e.target.value)}
+                      className="input-field"
+                    />
+                  )}
                 </div>
                 <div>
                   <label className="label-field">Hora inicio *</label>
@@ -1130,16 +1453,35 @@ export function ClassesClient({
                 />
               </div>
 
+              {editingRule ? (
+                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={rIncludeExceptions}
+                    onChange={(e) => setRIncludeExceptions(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 text-sky-600"
+                  />
+                  Aplicar cambios también a clases que fueron editadas individualmente antes
+                </label>
+              ) : null}
+
               <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => setRecModalOpen(false)}
+                  onClick={() => {
+                    setRecModalOpen(false);
+                    setEditingRule(null);
+                  }}
                   className="btn-secondary"
                 >
                   Cancelar
                 </button>
                 <button type="submit" disabled={rSaving} className="btn-primary">
-                  {rSaving ? "Generando..." : "Crear y generar clases"}
+                  {rSaving
+                    ? "Guardando..."
+                    : editingRule
+                      ? "Guardar cambios en toda la serie"
+                      : "Crear y generar clases"}
                 </button>
               </div>
             </form>
