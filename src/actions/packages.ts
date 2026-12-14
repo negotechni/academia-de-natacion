@@ -107,7 +107,7 @@ export async function assignPackageAction(
 
   const d = parsed.data;
   const supabase = await createClient();
-  const { error } = await supabase.rpc("assign_package_to_student", {
+  const { data, error } = await supabase.rpc("assign_package_to_student", {
     p_student_id: d.student_id,
     p_package_id: d.package_id,
     p_expires_at: d.expires_at || null,
@@ -124,17 +124,24 @@ export async function assignPackageAction(
 
   if (error) return { ok: false, error: error.message };
 
+  const res = data as { activated?: boolean } | null;
+
   revalidatePath("/paquetes");
   revalidatePath("/alumnos");
   revalidatePath(`/alumnos/${d.student_id}`);
   revalidatePath("/pagos");
   revalidatePath("/dashboard");
+  revalidatePath("/reportes");
+  revalidatePath("/portal");
 
   return {
     ok: true,
-    message: d.record_payment
-      ? "Paquete asignado, saldo actualizado y pago registrado."
-      : "Paquete asignado y saldo actualizado correctamente.",
+    message:
+      res?.activated === false
+        ? "Paquete registrado como Pendiente de pago. El saldo se acreditará automáticamente cuando confirmes el pago en Pagos."
+        : d.record_payment
+          ? "Paquete asignado, saldo actualizado y pago registrado."
+          : "Paquete asignado y saldo actualizado correctamente.",
   };
 }
 

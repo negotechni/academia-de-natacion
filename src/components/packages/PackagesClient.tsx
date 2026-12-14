@@ -720,18 +720,22 @@ export function PackagesClient({
                             tone={
                               sp.status === "active"
                                 ? "emerald"
-                                : sp.status === "expired"
-                                  ? "rose"
-                                  : "neutral"
+                                : sp.status === "pending_payment"
+                                  ? "amber"
+                                  : sp.status === "expired"
+                                    ? "rose"
+                                    : "neutral"
                             }
                           >
                             {sp.status === "active"
                               ? "Activo"
-                              : sp.status === "exhausted"
-                                ? "Agotado"
-                                : sp.status === "expired"
-                                  ? "Vencido"
-                                  : "Cancelado"}
+                              : sp.status === "pending_payment"
+                                ? "Pendiente de pago"
+                                : sp.status === "exhausted"
+                                  ? "Agotado"
+                                  : sp.status === "expired"
+                                    ? "Vencido"
+                                    : "Cancelado"}
                           </StatusBadge>
                         </td>
                       </tr>

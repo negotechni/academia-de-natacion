@@ -155,6 +155,7 @@ export const MOVEMENT_TYPE_LABELS: Record<MovementType, string> = {
 export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
   paid: "Pagado",
   pending: "Pendiente",
+  failed: "Fallido",
   cancelled: "Cancelado",
   refunded: "Reembolsado",
 };

@@ -25,6 +25,7 @@ import {
 import type {
   AttendanceRecord,
   ClassSession,
+  Instructor,
   PaymentRecord,
   Student,
   StudentPackage,
@@ -40,8 +41,10 @@ type ReportTab =
   | "instructores";
 
 export function ReportsClient({
+  academyName,
   attendances,
   students,
+  instructors,
   studentPackages,
   payments,
   classes,
@@ -49,8 +52,10 @@ export function ReportsClient({
   currency,
   lowBalanceThreshold,
 }: {
+  academyName: string;
   attendances: AttendanceRecord[];
   students: Student[];
+  instructors: Pick<Instructor, "id" | "full_name">[];
   studentPackages: StudentPackage[];
   payments: PaymentRecord[];
   classes: ClassSession[];
@@ -61,33 +66,51 @@ export function ReportsClient({
   const [tab, setTab] = useState<ReportTab>("asistencias");
   const [fromDate, setFromDate] = useState(() => firstDayOfMonthISO());
   const [toDate, setToDate] = useState(() => todayISO());
+  const [studentFilter, setStudentFilter] = useState("all");
+  const [instructorFilter, setInstructorFilter] = useState("all");
+
+  const filteredStudents = useMemo(() => {
+    if (studentFilter === "all") return students;
+    return students.filter((s) => s.id === studentFilter);
+  }, [students, studentFilter]);
 
   const filteredAttendances = useMemo(() => {
     return attendances.filter((a) => {
       const d = a.class?.class_date ?? a.recorded_at.slice(0, 10);
       if (fromDate && d < fromDate) return false;
       if (toDate && d > toDate) return false;
+      if (studentFilter !== "all" && a.student_id !== studentFilter)
+        return false;
+      if (
+        instructorFilter !== "all" &&
+        a.class?.instructor?.id !== instructorFilter
+      )
+        return false;
       return true;
     });
-  }, [attendances, fromDate, toDate]);
+  }, [attendances, fromDate, toDate, studentFilter, instructorFilter]);
 
   const filteredPackages = useMemo(() => {
     return studentPackages.filter((sp) => {
       const d = sp.assigned_at.slice(0, 10);
       if (fromDate && d < fromDate) return false;
       if (toDate && d > toDate) return false;
+      if (studentFilter !== "all" && sp.student_id !== studentFilter)
+        return false;
       return true;
     });
-  }, [studentPackages, fromDate, toDate]);
+  }, [studentPackages, fromDate, toDate, studentFilter]);
 
   const filteredPayments = useMemo(() => {
     return payments.filter((p) => {
       const d = p.payment_date;
       if (fromDate && d < fromDate) return false;
       if (toDate && d > toDate) return false;
+      if (studentFilter !== "all" && p.student_id !== studentFilter)
+        return false;
       return true;
     });
-  }, [payments, fromDate, toDate]);
+  }, [payments, fromDate, toDate, studentFilter]);
 
   const instructorActivity = useMemo(() => {
     const map = new Map<
@@ -104,6 +127,11 @@ export function ReportsClient({
       if (c.status === "cancelled") return;
       if (fromDate && c.class_date < fromDate) return;
       if (toDate && c.class_date > toDate) return;
+      if (
+        instructorFilter !== "all" &&
+        c.instructor?.id !== instructorFilter
+      )
+        return;
       const key = c.instructor?.id ?? "unassigned";
       const name = c.instructor?.full_name ?? "Sin instructor asignado";
       const prev = map.get(key) ?? {
@@ -124,7 +152,7 @@ export function ReportsClient({
     return Array.from(map.values()).sort(
       (a, b) => b.totalMinutes - a.totalMinutes
     );
-  }, [classes, fromDate, toDate]);
+  }, [classes, fromDate, toDate, instructorFilter]);
 
   function handleExportCsv() {
     const suffix = `${fromDate || "inicio"}_${toDate || "hoy"}`;
@@ -162,7 +190,7 @@ export function ReportsClient({
           "Alerta saldo bajo",
           "Inscripción",
         ],
-        students.map((s) => [
+        filteredStudents.map((s) => [
           s.full_name,
           STUDENT_STATUS_LABELS[s.status],
           getLevelInfo(levels, s.level_code).name,
@@ -257,7 +285,7 @@ export function ReportsClient({
             Reportes y Exportación
           </h1>
           <p className="text-sm text-slate-500">
-            Filtra por período y exporta a CSV compatible con Excel (UTF-8).
+            Academia: <strong>{academyName}</strong> · Filtra por período, instructor o alumno y exporta a CSV (UTF-8).
           </p>
         </div>
         <button
@@ -269,9 +297,9 @@ export function ReportsClient({
         </button>
       </div>
 
-      {/* Period Filter */}
-      <div className="card p-4 flex flex-col sm:flex-row sm:items-end gap-4">
-        <div className="flex-1">
+      {/* Filters: Period, Student & Instructor */}
+      <div className="card p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+        <div>
           <label className="label-field">Desde</label>
           <input
             type="date"
@@ -280,7 +308,7 @@ export function ReportsClient({
             className="input-field"
           />
         </div>
-        <div className="flex-1">
+        <div>
           <label className="label-field">Hasta</label>
           <input
             type="date"
@@ -289,14 +317,46 @@ export function ReportsClient({
             className="input-field"
           />
         </div>
+        <div>
+          <label className="label-field">Alumno / Cliente</label>
+          <select
+            value={studentFilter}
+            onChange={(e) => setStudentFilter(e.target.value)}
+            className="input-field"
+          >
+            <option value="all">Todos los alumnos</option>
+            {students.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.full_name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="label-field">Instructor</label>
+          <select
+            value={instructorFilter}
+            onChange={(e) => setInstructorFilter(e.target.value)}
+            className="input-field"
+          >
+            <option value="all">Todos los instructores</option>
+            {instructors.map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.full_name}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="flex gap-2">
           <button
             type="button"
             onClick={() => {
               setFromDate(firstDayOfMonthISO());
               setToDate(todayISO());
+              setStudentFilter("all");
+              setInstructorFilter("all");
             }}
-            className="btn-secondary text-xs"
+            className="btn-secondary text-xs flex-1"
           >
             Mes actual
           </button>
@@ -305,8 +365,10 @@ export function ReportsClient({
             onClick={() => {
               setFromDate("");
               setToDate("");
+              setStudentFilter("all");
+              setInstructorFilter("all");
             }}
-            className="btn-secondary text-xs"
+            className="btn-secondary text-xs flex-1"
           >
             Todo
           </button>
@@ -317,7 +379,7 @@ export function ReportsClient({
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
         {[
           { id: "asistencias", label: `Asistencias (${filteredAttendances.length})`, icon: CheckSquare },
-          { id: "saldos", label: `Saldos (${students.length})`, icon: Wallet },
+          { id: "saldos", label: `Saldos (${filteredStudents.length})`, icon: Wallet },
           { id: "paquetes", label: `Paquetes (${filteredPackages.length})`, icon: Package },
           { id: "pagos", label: `Pagos (${filteredPayments.length})`, icon: CreditCard },
           { id: "instructores", label: `Actividad Instructores (${instructorActivity.length})`, icon: UserCog },
@@ -449,7 +511,7 @@ export function ReportsClient({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
-                {students.map((s) => (
+                {filteredStudents.map((s) => (
                   <tr key={s.id}>
                     <td className="px-4 py-2.5 font-semibold text-slate-900">
                       {s.full_name}

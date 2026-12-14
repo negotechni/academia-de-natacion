@@ -27,7 +27,7 @@ export type MovementType =
 
 export type ClassStatus = "scheduled" | "completed" | "cancelled";
 
-export type PaymentStatus = "paid" | "pending" | "cancelled" | "refunded";
+export type PaymentStatus = "paid" | "pending" | "failed" | "cancelled" | "refunded";
 
 export interface Academy {
   id: string;
@@ -308,7 +308,7 @@ export interface StudentPackage {
   price: number | null;
   assigned_at: string;
   expires_at: string | null;
-  status: "active" | "exhausted" | "expired" | "cancelled";
+  status: "pending_payment" | "active" | "exhausted" | "expired" | "cancelled";
   notes: string | null;
   assigned_by: string | null;
   is_demo: boolean;

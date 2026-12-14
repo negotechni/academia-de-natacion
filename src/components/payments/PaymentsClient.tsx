@@ -188,6 +188,7 @@ export function PaymentsClient({
           <option value="all">Todos los estados</option>
           <option value="paid">Pagado</option>
           <option value="pending">Pendiente</option>
+          <option value="failed">Fallido</option>
           <option value="cancelled">Cancelado</option>
           <option value="refunded">Reembolsado</option>
         </select>

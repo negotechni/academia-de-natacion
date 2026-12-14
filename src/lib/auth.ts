@@ -110,7 +110,7 @@ export const DEFAULT_SETTINGS: Omit<AcademySettings, "academy_id"> = {
   ],
   payment_methods: ["Efectivo", "Transferencia", "Tarjeta", "Otro"],
   cancellation_policy_notes:
-    "Las cancelaciones con al menos 12 horas de anticipación no descuentan saldo de clases.",
+    "Las cancelaciones con al menos 24 horas de anticipación no descuentan saldo de clases.",
   updated_at: new Date().toISOString(),
 };
 

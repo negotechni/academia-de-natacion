@@ -27,15 +27,18 @@ export default async function PackagesPage({
       supabase
         .from("packages")
         .select("*")
+        .eq("academy_id", ctx.academyId)
         .order("is_active", { ascending: false })
         .order("total_minutes", { ascending: true }),
       supabase
         .from("students")
         .select("id, full_name, status, balance_minutes, is_demo")
+        .eq("academy_id", ctx.academyId)
         .order("full_name", { ascending: true }),
       supabase
         .from("student_packages")
         .select("*, student:students(id, full_name, balance_minutes)")
+        .eq("academy_id", ctx.academyId)
         .order("assigned_at", { ascending: false })
         .limit(100),
       supabase
@@ -43,6 +46,7 @@ export default async function PackagesPage({
         .select(
           "*, student:students(id, full_name), recorder:profiles(id, full_name, email)"
         )
+        .eq("academy_id", ctx.academyId)
         .order("created_at", { ascending: false })
         .limit(150),
     ]);

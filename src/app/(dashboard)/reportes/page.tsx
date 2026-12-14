@@ -3,6 +3,7 @@ import { getAcademySettings, requireActiveStaff } from "@/lib/auth";
 import type {
   AttendanceRecord,
   ClassSession,
+  Instructor,
   PaymentRecord,
   Student,
   StudentPackage,
@@ -18,7 +19,7 @@ export default async function ReportsPage() {
     createClient(),
   ]);
 
-  const [attRes, stuRes, spRes, payRes, clsRes] = await Promise.all([
+  const [attRes, stuRes, spRes, payRes, clsRes, instRes] = await Promise.all([
     supabase
       .from("attendances")
       .select(
@@ -28,15 +29,18 @@ export default async function ReportsPage() {
         class:classes(id, title, class_date, start_time, end_time, duration_minutes, level_code, instructor:instructors(id, full_name))
       `
       )
+      .eq("academy_id", ctx.academyId)
       .order("recorded_at", { ascending: false })
       .limit(400),
     supabase
       .from("students")
       .select("*")
+      .eq("academy_id", ctx.academyId)
       .order("balance_minutes", { ascending: true }),
     supabase
       .from("student_packages")
       .select("*, student:students(id, full_name, balance_minutes)")
+      .eq("academy_id", ctx.academyId)
       .order("assigned_at", { ascending: false })
       .limit(400),
     supabase
@@ -44,6 +48,7 @@ export default async function ReportsPage() {
       .select(
         "*, student:students(id, full_name), student_package:student_packages(id, package_name)"
       )
+      .eq("academy_id", ctx.academyId)
       .order("payment_date", { ascending: false })
       .limit(400),
     supabase
@@ -51,14 +56,22 @@ export default async function ReportsPage() {
       .select(
         "*, instructor:instructors(id, full_name), attendances(id, status)"
       )
+      .eq("academy_id", ctx.academyId)
       .order("class_date", { ascending: false })
       .limit(400),
+    supabase
+      .from("instructors")
+      .select("id, full_name")
+      .eq("academy_id", ctx.academyId)
+      .order("full_name", { ascending: true }),
   ]);
 
   return (
     <ReportsClient
+      academyName={settings.academy_name || ctx.academy.name}
       attendances={(attRes.data ?? []) as AttendanceRecord[]}
       students={(stuRes.data ?? []) as Student[]}
+      instructors={(instRes.data ?? []) as Pick<Instructor, "id" | "full_name">[]}
       studentPackages={(spRes.data ?? []) as StudentPackage[]}
       payments={(payRes.data ?? []) as PaymentRecord[]}
       classes={(clsRes.data ?? []) as ClassSession[]}

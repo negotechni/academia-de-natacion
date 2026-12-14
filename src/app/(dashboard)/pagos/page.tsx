@@ -18,16 +18,19 @@ export default async function PaymentsPage() {
       .select(
         "*, student:students(id, full_name), student_package:student_packages(id, package_name)"
       )
+      .eq("academy_id", ctx.academyId)
       .order("payment_date", { ascending: false })
       .order("created_at", { ascending: false })
       .limit(200),
     supabase
       .from("students")
       .select("id, full_name")
+      .eq("academy_id", ctx.academyId)
       .order("full_name", { ascending: true }),
     supabase
       .from("student_packages")
       .select("id, student_id, package_name, price")
+      .eq("academy_id", ctx.academyId)
       .order("assigned_at", { ascending: false })
       .limit(200),
   ]);

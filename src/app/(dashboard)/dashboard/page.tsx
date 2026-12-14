@@ -13,13 +13,12 @@ import { createClient } from "@/lib/supabase/server";
 import { getAcademySettings, requireActiveStaff } from "@/lib/auth";
 import {
   addDaysISO,
-  firstDayOfMonthISO,
   formatCurrency,
   formatDate,
   formatMinutes,
   formatTime,
   getLevelInfo,
-  todayISO,
+  todayInTimezoneISO,
 } from "@/lib/format";
 import { DemoBadge, StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -36,8 +35,8 @@ export default async function DashboardPage({
   const ctx = await requireActiveStaff();
   const settings = await getAcademySettings(ctx.academyId);
   const supabase = await createClient();
-  const today = todayISO();
-  const monthStart = firstDayOfMonthISO();
+  const today = todayInTimezoneISO(settings.timezone);
+  const monthStart = `${today.slice(0, 8)}01`;
   const expiringLimit = addDaysISO(today, settings.expiring_soon_days);
   const canSeeFinance = ctx.role !== "instructor";
 
@@ -59,6 +58,7 @@ export default async function DashboardPage({
         attendances(id, status)
       `
       )
+      .eq("academy_id", ctx.academyId)
       .eq("class_date", today)
       .neq("status", "cancelled")
       .order("start_time", { ascending: true }),
@@ -66,12 +66,14 @@ export default async function DashboardPage({
     supabase
       .from("students")
       .select("id, balance_minutes", { count: "exact" })
+      .eq("academy_id", ctx.academyId)
       .eq("status", "active"),
 
     canSeeFinance
       ? supabase
           .from("students")
           .select("id, full_name, level_code, balance_minutes, is_demo")
+          .eq("academy_id", ctx.academyId)
           .eq("status", "active")
           .lte("balance_minutes", settings.low_balance_threshold_minutes)
           .order("balance_minutes", { ascending: true })
@@ -84,6 +86,7 @@ export default async function DashboardPage({
           .select(
             "id, package_name, remaining_minutes, expires_at, is_demo, student:students(id, full_name)"
           )
+          .eq("academy_id", ctx.academyId)
           .eq("status", "active")
           .not("expires_at", "is", null)
           .lte("expires_at", expiringLimit)
@@ -95,6 +98,7 @@ export default async function DashboardPage({
       ? supabase
           .from("payments")
           .select("amount, status")
+          .eq("academy_id", ctx.academyId)
           .gte("payment_date", monthStart)
           .eq("status", "paid")
       : Promise.resolve({ data: [] }),
