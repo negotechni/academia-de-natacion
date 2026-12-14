@@ -669,7 +669,7 @@ export function SuperadminClient({
                       </div>
                     ) : null}
 
-                    <div className="grid grid-cols-4 gap-2 text-center text-xs">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
                       <div className="rounded-xl bg-slate-50 p-2">
                         <p className="font-bold text-slate-900 text-sm">
                           {st.active_admins}
@@ -792,7 +792,7 @@ export function SuperadminClient({
           <div className="space-y-4">
             <div className="card p-4">
               <div className="relative max-w-md">
-                <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Search className="pointer-events-none h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={userSearch}
@@ -1188,7 +1188,7 @@ export function SuperadminClient({
           <div className="space-y-4">
             <div className="card p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="relative">
-                <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Search className="pointer-events-none h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={auditSearch}
@@ -1297,7 +1297,7 @@ export function SuperadminClient({
       {/* MODAL: Create / Edit Academy */}
       {academyModalOpen ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-slate-900/60 p-3 sm:p-4 backdrop-blur-xs overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >
@@ -1457,7 +1457,7 @@ export function SuperadminClient({
       {/* MODAL: Assign / Edit Academy Membership */}
       {memModalUser ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-slate-900/60 p-3 sm:p-4 backdrop-blur-xs overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >
@@ -1559,7 +1559,7 @@ export function SuperadminClient({
       {/* MODAL: Confirmation + Mandatory Audit Reason */}
       {actionModal ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-slate-900/60 p-3 sm:p-4 backdrop-blur-xs overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >

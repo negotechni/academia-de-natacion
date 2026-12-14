@@ -73,7 +73,7 @@ export function RegistrationRequestForm({
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#0c2d48] via-[#0e4268] to-sky-700 p-4">
-      <div className="w-full max-w-xl rounded-3xl bg-white p-7 sm:p-8 shadow-2xl border border-white/20 space-y-5">
+      <div className="w-full max-w-xl rounded-3xl bg-white p-5 sm:p-8 shadow-2xl border border-white/20 space-y-5">
         <div className="flex items-center gap-3">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-100 text-sky-700">
             <Waves className="h-6 w-6" />

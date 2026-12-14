@@ -281,7 +281,7 @@ export function AppShell({
             className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
             onClick={() => setMobileOpen(false)}
           />
-          <div className="fixed inset-y-0 left-0 w-72 max-w-[85vw] shadow-2xl relative">
+          <div className="fixed inset-y-0 left-0 w-72 max-w-[85vw] shadow-2xl">
             <button
               type="button"
               onClick={() => setMobileOpen(false)}

@@ -582,7 +582,7 @@ export function ClassesClient({
 
       {/* CALENDAR VIEW */}
       {view === "calendar" ? (
-        <div className="grid grid-cols-1 md:grid-cols-7 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3">
           {weekDays.map((dayISO) => {
             const dObj = new Date(`${dayISO}T12:00:00`);
             const dow = dObj.getDay();
@@ -972,7 +972,7 @@ export function ClassesClient({
       {/* MODAL: Create / Edit Single Class */}
       {classModalOpen ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-slate-900/50 p-3 sm:p-4 backdrop-blur-xs overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >
@@ -1253,7 +1253,7 @@ export function ClassesClient({
       {/* MODAL: Create or Edit Weekly Recurrence */}
       {recModalOpen ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-slate-900/50 p-3 sm:p-4 backdrop-blur-xs overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >
@@ -1492,7 +1492,7 @@ export function ClassesClient({
       {/* MODAL: Enrollments Management */}
       {enrollClass ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-slate-900/50 p-3 sm:p-4 backdrop-blur-xs overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >

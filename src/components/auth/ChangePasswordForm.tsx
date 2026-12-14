@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { KeyRound, ShieldCheck, Waves } from "lucide-react";
+import { Eye, EyeOff, KeyRound, ShieldCheck, Waves } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ToastBanner } from "@/components/ui/ToastBanner";
 import { SignOutButton } from "./SignOutButton";
@@ -17,6 +17,7 @@ export function ChangePasswordForm({
   const router = useRouter();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -59,7 +60,7 @@ export function ChangePasswordForm({
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#0c2d48] via-[#0e4268] to-sky-700 p-4">
-      <div className="w-full max-w-md rounded-3xl bg-white p-7 sm:p-8 shadow-2xl border border-white/20">
+      <div className="w-full max-w-md rounded-3xl bg-white p-5 sm:p-8 shadow-2xl border border-white/20">
         <div className="flex items-center gap-3">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-100 text-sky-700">
             <ShieldCheck className="h-6 w-6" />
@@ -97,18 +98,32 @@ export function ChangePasswordForm({
               Nueva contraseña *
             </label>
             <div className="relative">
-              <KeyRound className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <KeyRound className="pointer-events-none h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 id="newPassword"
-                type="password"
+                type={showPassword ? "text" : "password"}
                 required
                 minLength={8}
                 autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Mínimo 8 caracteres"
-                className="input-field pl-10"
+                className="input-field pl-10 pr-10"
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={
+                  showPassword ? "Ocultar contraseña" : "Mostrar contraseña"
+                }
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
+              >
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" />
+                ) : (
+                  <Eye className="h-4 w-4" />
+                )}
+              </button>
             </div>
           </div>
 
@@ -117,17 +132,17 @@ export function ChangePasswordForm({
               Confirmar contraseña *
             </label>
             <div className="relative">
-              <KeyRound className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <KeyRound className="pointer-events-none h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 id="confirmPassword"
-                type="password"
+                type={showPassword ? "text" : "password"}
                 required
                 minLength={8}
                 autoComplete="new-password"
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
                 placeholder="Repite tu contraseña"
-                className="input-field pl-10"
+                className="input-field pl-10 pr-10"
               />
             </div>
           </div>

@@ -304,7 +304,7 @@ export function ClientPortalClient({
         <section className="card overflow-hidden">
           <div className="grid grid-cols-1 lg:grid-cols-12">
             {/* Left: Visual Donut + Label */}
-            <div className="lg:col-span-5 bg-gradient-to-br from-[#0c2d48] via-[#0e4268] to-sky-700 text-white p-6 flex items-center gap-5">
+            <div className="lg:col-span-5 bg-gradient-to-br from-[#0c2d48] via-[#0e4268] to-sky-700 text-white p-5 sm:p-6 flex flex-col sm:flex-row items-center text-center sm:text-left gap-4 sm:gap-5">
               <div className="relative h-28 w-28 shrink-0">
                 <svg
                   viewBox="0 0 100 100"
@@ -465,12 +465,12 @@ export function ClientPortalClient({
                     : "Elige una clase disponible para reservar o apuntarte a lista de espera."}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 w-full sm:w-auto">
                 <input
                   type="date"
                   value={dateFilter}
                   onChange={(e) => setDateFilter(e.target.value)}
-                  className="input-field py-2 text-xs w-44"
+                  className="input-field py-2 text-xs w-full sm:w-44"
                   aria-label="Filtrar por fecha"
                 />
                 {dateFilter ? (
@@ -843,7 +843,7 @@ export function ClientPortalClient({
       {/* MODAL: Confirm Booking (shows cancellation rule explicitly before confirming) */}
       {confirmBook ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-slate-900/50 p-3 sm:p-4 backdrop-blur-xs overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >
@@ -914,7 +914,7 @@ export function ClientPortalClient({
       {/* MODAL: Confirm Cancellation */}
       {confirmCancel ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-slate-900/50 p-3 sm:p-4 backdrop-blur-xs overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >

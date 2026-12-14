@@ -14,10 +14,12 @@
 @layer base {
   html {
     color-scheme: light;
+    overflow-x: clip;
   }
 
   body {
     @apply bg-slate-50 text-slate-900 antialiased;
+    overflow-x: clip;
   }
 
   input,
@@ -25,28 +27,37 @@
   textarea {
     @apply focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-600;
   }
+
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus {
+    -webkit-text-fill-color: #0f172a;
+    transition: background-color 5000s ease-in-out 0s;
+  }
 }
 
-.card {
-  @apply bg-white rounded-2xl border border-slate-200/80 shadow-xs;
-}
+@layer components {
+  .card {
+    @apply bg-white rounded-2xl border border-slate-200/80 shadow-xs;
+  }
 
-.btn-primary {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-sky-700 active:bg-sky-800 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer;
-}
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-sky-700 active:bg-sky-800 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer;
+  }
 
-.btn-secondary {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 border border-slate-300 shadow-xs transition hover:bg-slate-50 active:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer;
-}
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 border border-slate-300 shadow-xs transition hover:bg-slate-50 active:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer;
+  }
 
-.btn-danger {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-rose-700 active:bg-rose-800 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer;
-}
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-rose-700 active:bg-rose-800 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer;
+  }
 
-.input-field {
-  @apply w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition;
-}
+  .input-field {
+    @apply w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition;
+  }
 
-.label-field {
-  @apply block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5;
+  .label-field {
+    @apply block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5;
+  }
 }
