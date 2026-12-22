@@ -50,6 +50,7 @@ import type {
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ToastBanner } from "@/components/ui/ToastBanner";
+import { PwaInstallButton } from "@/components/pwa/PwaInstallButton";
 
 type PortalTab = "reservas" | "historial" | "perfil";
 
@@ -234,7 +235,8 @@ export function ClientPortalClient({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <PwaInstallButton variant="header-dark" label="Instalar app" />
             {hasStaffAccess ? (
               <Link
                 href="/dashboard"
@@ -271,6 +273,8 @@ export function ClientPortalClient({
       </header>
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+        <PwaInstallButton variant="banner" label="Instalar app" />
+
         {/* Multi-Student Switcher for Parents/Guardians */}
         {links.length > 1 ? (
           <div className="card p-4 flex flex-wrap items-center justify-between gap-3">

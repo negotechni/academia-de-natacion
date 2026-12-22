@@ -26,6 +26,7 @@ import { switchActiveAcademyAction } from "@/actions/instructors";
 import { cn, ROLE_LABELS } from "@/lib/format";
 import type { Academy, Profile, UserRole } from "@/lib/types";
 import { StatusBadge } from "./StatusBadge";
+import { PwaInstallButton } from "@/components/pwa/PwaInstallButton";
 
 interface NavItem {
   href: string;
@@ -236,6 +237,7 @@ export function AppShell({
             ) : null}
           </div>
         </div>
+        <PwaInstallButton variant="sidebar" label="Instalar app" />
         <button
           type="button"
           onClick={handleSignOut}
@@ -272,7 +274,10 @@ export function AppShell({
             </span>
           </div>
         </div>
-        <StatusBadge tone="sky">{ROLE_LABELS[academyRole]}</StatusBadge>
+        <div className="flex items-center gap-2 shrink-0">
+          <PwaInstallButton variant="mobile-light" label="Instalar" />
+          <StatusBadge tone="sky">{ROLE_LABELS[academyRole]}</StatusBadge>
+        </div>
       </header>
 
       {mobileOpen ? (

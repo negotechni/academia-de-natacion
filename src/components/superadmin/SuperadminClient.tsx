@@ -56,6 +56,7 @@ import type {
 } from "@/lib/types";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ToastBanner } from "@/components/ui/ToastBanner";
+import { PwaInstallButton } from "@/components/pwa/PwaInstallButton";
 
 type SuperTab = "academies" | "users" | "invitations" | "audit";
 
@@ -459,7 +460,8 @@ export function SuperadminClient({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <PwaInstallButton variant="header-dark" label="Instalar app" />
             {hasAcademyWorkspace ? (
               <Link
                 href="/dashboard"

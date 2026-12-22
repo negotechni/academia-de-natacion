@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Eye, EyeOff, KeyRound, Lock, Mail, Waves } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ToastBanner } from "@/components/ui/ToastBanner";
+import { PwaInstallButton } from "@/components/pwa/PwaInstallButton";
 
 export function AuthForm({
   mode,
@@ -351,28 +352,36 @@ export function AuthForm({
               </div>
             ) : null}
 
-            <div className="mt-5 pt-4 border-t border-slate-100 text-center text-sm text-slate-600">
-              {mode === "login" ? (
-                <>
-                  ¿No tienes cuenta todavía?{" "}
-                  <Link
-                    href="/registro"
-                    className="font-semibold text-sky-700 hover:underline"
-                  >
-                    Registrarse
-                  </Link>
-                </>
-              ) : (
-                <>
-                  ¿Ya tienes cuenta?{" "}
-                  <Link
-                    href="/login"
-                    className="font-semibold text-sky-700 hover:underline"
-                  >
-                    Iniciar sesión
-                  </Link>
-                </>
-              )}
+            <div className="mt-5 pt-4 border-t border-slate-100 text-center text-sm text-slate-600 space-y-3">
+              <div>
+                {mode === "login" ? (
+                  <>
+                    ¿No tienes cuenta todavía?{" "}
+                    <Link
+                      href="/registro"
+                      className="font-semibold text-sky-700 hover:underline"
+                    >
+                      Registrarse
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    ¿Ya tienes cuenta?{" "}
+                    <Link
+                      href="/login"
+                      className="font-semibold text-sky-700 hover:underline"
+                    >
+                      Iniciar sesión
+                    </Link>
+                  </>
+                )}
+              </div>
+              <div>
+                <PwaInstallButton
+                  variant="login-link"
+                  label="Instalar app en este dispositivo"
+                />
+              </div>
             </div>
           </>
         )}

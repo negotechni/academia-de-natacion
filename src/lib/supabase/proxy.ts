@@ -6,6 +6,9 @@ const PUBLIC_PATHS = [
   "/registro",
   "/activar",
   "/solicitar",
+  "/offline",
+  "/manifest.webmanifest",
+  "/sw.js",
   "/auth/callback",
   "/api/superadmin/bootstrap",
 ];
