@@ -12,6 +12,10 @@ import { ClientPortalClient } from "@/components/portal/ClientPortalClient";
 
 export const dynamic = "force-dynamic";
 
+function getServerTimestampMs() {
+  return Date.now();
+}
+
 export default async function ClientPortalPage({
   searchParams,
 }: {
@@ -82,8 +86,11 @@ export default async function ClientPortalPage({
     waitlist_count: Number(c.waitlist_count ?? 0),
   }));
 
+  const renderedAtMs = getServerTimestampMs();
+
   return (
     <ClientPortalClient
+      key={activeLink.student_id}
       profile={ctx.profile}
       links={ctx.links}
       activeLink={activeLink}
@@ -95,6 +102,8 @@ export default async function ClientPortalPage({
       movements={(movementsRes.data ?? []) as BalanceMovement[]}
       hasStaffAccess={ctx.hasStaffAccess}
       isSuperadmin={ctx.isSuperadmin}
+      renderedAtMs={renderedAtMs}
+      loadError={classesRes.error?.message ?? null}
     />
   );
 }

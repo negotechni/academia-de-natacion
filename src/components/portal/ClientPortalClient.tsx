@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   CalendarDays,
   Clock,
   History,
@@ -69,6 +70,8 @@ export function ClientPortalClient({
   movements,
   hasStaffAccess,
   isSuperadmin,
+  renderedAtMs,
+  loadError = null,
 }: {
   profile: Profile;
   links: (ClientStudentLink & { academy: Academy; student: Student })[];
@@ -81,6 +84,8 @@ export function ClientPortalClient({
   movements: BalanceMovement[];
   hasStaffAccess: boolean;
   isSuperadmin: boolean;
+  renderedAtMs: number;
+  loadError?: string | null;
 }) {
   const router = useRouter();
   const { easyMode } = useViewMode();
@@ -147,54 +152,88 @@ export function ClientPortalClient({
     router.refresh();
   }
 
-  async function handleBookClass(cls: ClientAvailableClass): Promise<boolean> {
+  async function handleBookClass(
+    cls: ClientAvailableClass
+  ): Promise<{ ok: boolean; error?: string }> {
     setActionBusy(true);
     setFeedback(null);
-    const res = await clientBookClassAction(cls.id, student.id);
-    setActionBusy(false);
-    if (res.ok) {
-      setFeedback({ type: "success", text: res.message ?? "Reserva confirmada." });
-      router.refresh();
-      return true;
+    try {
+      const res = await clientBookClassAction(cls.id, student.id);
+      if (res.ok) {
+        setFeedback({
+          type: "success",
+          text: res.message ?? "Reserva confirmada.",
+        });
+        router.refresh();
+        return { ok: true };
+      }
+      const errMsg = res.error ?? "No se pudo completar la reserva.";
+      setFeedback({ type: "error", text: errMsg });
+      return { ok: false, error: errMsg };
+    } catch {
+      const errMsg =
+        "Error de conexión al intentar reservar. Verifica tu internet e intenta nuevamente.";
+      setFeedback({ type: "error", text: errMsg });
+      return { ok: false, error: errMsg };
+    } finally {
+      setActionBusy(false);
     }
-    setFeedback({ type: "error", text: res.error ?? "No se pudo reservar." });
-    return false;
   }
 
   async function handleCancelClass(
     cls: ClientAvailableClass,
     reason: string
-  ): Promise<boolean> {
+  ): Promise<{ ok: boolean; error?: string }> {
     setActionBusy(true);
     setFeedback(null);
-    const res = await clientCancelBookingAction(cls.id, student.id, reason);
-    setActionBusy(false);
-    if (res.ok) {
-      setFeedback({ type: "success", text: res.message ?? "Reserva cancelada." });
-      router.refresh();
-      return true;
+    try {
+      const res = await clientCancelBookingAction(cls.id, student.id, reason);
+      if (res.ok) {
+        setFeedback({
+          type: "success",
+          text: res.message ?? "Reserva cancelada.",
+        });
+        router.refresh();
+        return { ok: true };
+      }
+      const errMsg = res.error ?? "No se pudo cancelar la reserva.";
+      setFeedback({ type: "error", text: errMsg });
+      return { ok: false, error: errMsg };
+    } catch {
+      const errMsg =
+        "Error de conexión al intentar cancelar. Verifica tu internet e intenta nuevamente.";
+      setFeedback({ type: "error", text: errMsg });
+      return { ok: false, error: errMsg };
+    } finally {
+      setActionBusy(false);
     }
-    setFeedback({ type: "error", text: res.error ?? "No se pudo cancelar." });
-    return false;
   }
 
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
     setProfileSaving(true);
     setFeedback(null);
-    const res = await clientUpdateProfileAction({
-      student_id: student.id,
-      phone,
-      email,
-      emergency_contact: emergencyContact,
-      medical_notes: medicalNotes,
-    });
-    setProfileSaving(false);
-    if (res.ok) {
-      setFeedback({ type: "success", text: res.message ?? "Perfil guardado." });
-      router.refresh();
-    } else {
-      setFeedback({ type: "error", text: res.error ?? "Error al guardar." });
+    try {
+      const res = await clientUpdateProfileAction({
+        student_id: student.id,
+        phone,
+        email,
+        emergency_contact: emergencyContact,
+        medical_notes: medicalNotes,
+      });
+      if (res.ok) {
+        setFeedback({ type: "success", text: res.message ?? "Perfil guardado." });
+        router.refresh();
+      } else {
+        setFeedback({ type: "error", text: res.error ?? "Error al guardar." });
+      }
+    } catch {
+      setFeedback({
+        type: "error",
+        text: "Error de conexión al guardar tus datos. Intenta nuevamente.",
+      });
+    } finally {
+      setProfileSaving(false);
     }
   }
 
@@ -430,6 +469,41 @@ export function ClientPortalClient({
           </div>
         </section>
 
+        {loadError ? (
+          <ToastBanner
+            type="error"
+            message={`No se pudieron cargar las clases disponibles (${loadError}). Recarga la página o contacta a la academia.`}
+          />
+        ) : null}
+
+        {student.status !== "active" ? (
+          <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3.5 text-sm text-rose-900 flex items-start gap-2.5">
+            <AlertTriangle className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">
+                Ficha de alumno{" "}
+                {student.status === "paused" ? "en pausa" : "inactiva"}
+              </p>
+              <p className="text-xs sm:text-sm mt-0.5">
+                Mientras tu ficha no esté activa no podrás realizar nuevas
+                reservas. Contacta a la academia para reactivarla.
+              </p>
+            </div>
+          </div>
+        ) : !settings.allow_negative_balance && student.balance_minutes <= 0 ? (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3.5 text-sm text-amber-950 flex items-start gap-2.5">
+            <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">No tienes horas disponibles actualmente</p>
+              <p className="text-xs sm:text-sm mt-0.5">
+                Para inscribirte a nuevas clases necesitas saldo disponible.
+                Contacta a {academyDisplayName} para asignar o renovar tu
+                paquete.
+              </p>
+            </div>
+          </div>
+        ) : null}
+
         {feedback ? (
           <ToastBanner
             type={feedback.type}
@@ -472,6 +546,7 @@ export function ClientPortalClient({
             settings={settings}
             levelInfo={levelInfo}
             lateCancelPolicyText={lateCancelPolicyText}
+            renderedAtMs={renderedAtMs}
             actionBusy={actionBusy}
             onBook={handleBookClass}
             onCancel={handleCancelClass}

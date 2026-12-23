@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import {
+  AlertCircle,
   AlertTriangle,
   Calendar as CalendarIcon,
   CalendarDays,
@@ -138,6 +139,7 @@ export function ClientBookingCalendar({
   settings,
   levelInfo,
   lateCancelPolicyText,
+  renderedAtMs,
   actionBusy,
   onBook,
   onCancel,
@@ -147,9 +149,13 @@ export function ClientBookingCalendar({
   settings: AcademySettings;
   levelInfo: SwimmingLevel;
   lateCancelPolicyText: string;
+  renderedAtMs: number;
   actionBusy: boolean;
-  onBook: (cls: ClientAvailableClass) => Promise<boolean>;
-  onCancel: (cls: ClientAvailableClass, reason: string) => Promise<boolean>;
+  onBook: (cls: ClientAvailableClass) => Promise<{ ok: boolean; error?: string }>;
+  onCancel: (
+    cls: ClientAvailableClass,
+    reason: string
+  ) => Promise<{ ok: boolean; error?: string }>;
 }) {
   const { easyMode } = useViewMode();
   const todayIso = useMemo(
@@ -157,11 +163,28 @@ export function ClientBookingCalendar({
     [settings.timezone]
   );
 
-  // Pick smart default selected date: today if it has classes, otherwise the first upcoming class date
+  // Exact class start timestamp in ms (derived from server-computed cancel_deadline + notice hours in academy timezone)
+  const noticeMs = (settings.cancellation_notice_hours ?? 24) * 3_600_000;
+  function hasClassStarted(cls: ClientAvailableClass): boolean {
+    const deadlineMs = new Date(cls.cancel_deadline).getTime();
+    if (Number.isNaN(deadlineMs)) return false;
+    return deadlineMs + noticeMs <= renderedAtMs;
+  }
+
+  // Pick smart default selected date: today if it has at least 1 class that hasn't started yet,
+  // otherwise the first upcoming date with a future class.
   const initialDate = useMemo(() => {
-    if (classes.some((c) => c.class_date === todayIso)) return todayIso;
-    return classes[0]?.class_date ?? todayIso;
-  }, [classes, todayIso]);
+    const noticeOffset = (settings.cancellation_notice_hours ?? 24) * 3_600_000;
+    const isFuture = (c: ClientAvailableClass) => {
+      const ms = new Date(c.cancel_deadline).getTime();
+      return Number.isNaN(ms) ? true : ms + noticeOffset > renderedAtMs;
+    };
+    if (classes.some((c) => c.class_date === todayIso && isFuture(c))) {
+      return todayIso;
+    }
+    const nextFuture = classes.find((c) => isFuture(c));
+    return nextFuture?.class_date ?? classes[0]?.class_date ?? todayIso;
+  }, [classes, todayIso, settings.cancellation_notice_hours, renderedAtMs]);
 
   const [view, setView] = useState<CalendarView>("month");
   const [quickFilter, setQuickFilter] = useState<QuickFilter>("all");
@@ -171,13 +194,19 @@ export function ClientBookingCalendar({
     null
   );
   const [cancelReason, setCancelReason] = useState("");
+  const [modalError, setModalError] = useState<string | null>(null);
 
   const filteredClasses = useMemo(() => {
+    const noticeOffset = (settings.cancellation_notice_hours ?? 24) * 3_600_000;
     return classes.filter((cls) => {
       if (quickFilter === "mine") {
         return cls.my_status === "enrolled" || cls.my_status === "waitlisted";
       }
       if (quickFilter === "available") {
+        const deadlineMs = new Date(cls.cancel_deadline).getTime();
+        const started =
+          !Number.isNaN(deadlineMs) && deadlineMs + noticeOffset <= renderedAtMs;
+        if (started) return false;
         const spots = Math.max(0, cls.capacity - cls.enrolled_count);
         const compatible =
           !settings.enforce_level_compatibility ||
@@ -191,7 +220,7 @@ export function ClientBookingCalendar({
       }
       return true;
     });
-  }, [classes, quickFilter, settings, student.level_code]);
+  }, [classes, quickFilter, settings, student.level_code, renderedAtMs]);
 
   const classesByDate = useMemo(() => {
     const map = new Map<string, ClientAvailableClass[]>();
@@ -270,34 +299,86 @@ export function ClientBookingCalendar({
 
   function openClassModal(cls: ClientAvailableClass) {
     setCancelReason("");
+    setModalError(null);
     setActiveClass(cls);
   }
 
   async function handleConfirmBook() {
     if (!activeClass) return;
-    const ok = await onBook(activeClass);
-    if (ok) {
+    setModalError(null);
+    const res = await onBook(activeClass);
+    if (res.ok) {
       setActiveClass(null);
+    } else {
+      setModalError(
+        res.error || "No se pudo completar la inscripción a esta clase."
+      );
     }
   }
 
   async function handleConfirmCancel() {
     if (!activeClass) return;
-    const ok = await onCancel(activeClass, cancelReason);
-    if (ok) {
+    setModalError(null);
+    const res = await onCancel(activeClass, cancelReason);
+    if (res.ok) {
       setActiveClass(null);
       setCancelReason("");
+    } else {
+      setModalError(res.error || "No se pudo cancelar esta reserva.");
     }
   }
 
   function getClassStatusMeta(cls: ClientAvailableClass) {
+    const clsLevel = getLevelInfo(settings.swimming_levels, cls.level_code);
     const spotsLeft = Math.max(0, cls.capacity - cls.enrolled_count);
     const isFull = spotsLeft === 0;
     const isBooked = cls.my_status === "enrolled";
     const isWaitlisted = cls.my_status === "waitlisted";
+    const started = hasClassStarted(cls);
     const incompatible =
       settings.enforce_level_compatibility &&
       cls.level_code !== student.level_code;
+    const studentInactive = student.status !== "active";
+    const insufficientBalance =
+      !settings.allow_negative_balance &&
+      student.balance_minutes < cls.duration_minutes;
+
+    // Exact human-readable blocking reason when the client cannot enroll
+    let blockReason: { short: string; title: string; detail: string } | null =
+      null;
+    if (!isBooked && !isWaitlisted) {
+      if (started) {
+        blockReason = {
+          short: "Ya comenzó",
+          title: "Esta clase ya comenzó o finalizó",
+          detail: `La sesión inició el ${formatDate(cls.class_date)} a las ${formatTime(cls.start_time)} (hora de la academia). Elige otro día u horario futuro para inscribirte.`,
+        };
+      } else if (studentInactive) {
+        blockReason = {
+          short: "Ficha inactiva",
+          title: "Tu ficha de alumno no está activa",
+          detail: `Tu ficha figura como ${student.status === "paused" ? "en pausa" : "inactiva"}. Contacta a la academia para reactivarla y poder reservar.`,
+        };
+      } else if (incompatible) {
+        blockReason = {
+          short: `Nivel ${clsLevel.name}`,
+          title: "Nivel de natación diferente al requerido",
+          detail: `Esta clase es exclusiva para nivel ${clsLevel.name} y tu perfil actual está en nivel ${levelInfo.name}.`,
+        };
+      } else if (insufficientBalance) {
+        blockReason = {
+          short: "Saldo insuficiente",
+          title: "No tienes saldo suficiente para esta clase",
+          detail: `Tienes ${formatMinutes(student.balance_minutes)} disponibles y esta clase requiere ${formatMinutes(cls.duration_minutes)}. Contacta a la academia para renovar o agregar horas a tu paquete.`,
+        };
+      } else if (isFull && !settings.enable_waitlist) {
+        blockReason = {
+          short: "Sin cupo",
+          title: "La clase está llena",
+          detail: `Alcanzó su cupo máximo de ${cls.capacity} alumnos y la academia no tiene lista de espera activa.`,
+        };
+      }
+    }
 
     if (isBooked) {
       return {
@@ -305,7 +386,10 @@ export function ClientBookingCalendar({
         isFull,
         isBooked,
         isWaitlisted,
+        started,
         incompatible,
+        insufficientBalance,
+        blockReason,
         pillCls:
           "bg-emerald-100 text-emerald-900 border-emerald-300 hover:bg-emerald-200/80",
         dotCls: "bg-emerald-500",
@@ -318,11 +402,30 @@ export function ClientBookingCalendar({
         isFull,
         isBooked,
         isWaitlisted,
+        started,
         incompatible,
+        insufficientBalance,
+        blockReason,
         pillCls:
           "bg-amber-100 text-amber-900 border-amber-300 hover:bg-amber-200/80",
         dotCls: "bg-amber-500",
         cardBorder: "border-amber-300 bg-amber-50/35",
+      };
+    }
+    if (started) {
+      return {
+        spotsLeft,
+        isFull,
+        isBooked,
+        isWaitlisted,
+        started,
+        incompatible,
+        insufficientBalance,
+        blockReason,
+        pillCls:
+          "bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-200/70 line-through decoration-slate-400",
+        dotCls: "bg-slate-400",
+        cardBorder: "border-slate-200 bg-slate-50/80 opacity-85",
       };
     }
     if (isFull) {
@@ -331,7 +434,10 @@ export function ClientBookingCalendar({
         isFull,
         isBooked,
         isWaitlisted,
+        started,
         incompatible,
+        insufficientBalance,
+        blockReason,
         pillCls:
           "bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100",
         dotCls: "bg-rose-400",
@@ -343,7 +449,10 @@ export function ClientBookingCalendar({
       isFull,
       isBooked,
       isWaitlisted,
+      started,
       incompatible,
+      insufficientBalance,
+      blockReason,
       pillCls: "bg-sky-50 text-sky-900 border-sky-200 hover:bg-sky-100",
       dotCls: "bg-sky-500",
       cardBorder: "border-slate-200 bg-white hover:border-sky-300",
@@ -434,10 +543,10 @@ export function ClientBookingCalendar({
               </span>
             </div>
 
-            {meta.incompatible ? (
-              <p className="text-[11px] text-amber-800 flex items-center gap-1">
-                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                Requiere nivel {clsLevel.name} (tu nivel es {levelInfo.name}).
+            {meta.blockReason ? (
+              <p className="text-xs font-medium text-rose-700 flex items-center gap-1.5 pt-0.5">
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                {meta.blockReason.title}
               </p>
             ) : null}
           </div>
@@ -453,6 +562,8 @@ export function ClientBookingCalendar({
             <StatusBadge tone="amber">
               Espera #{cls.my_waitlist_position}
             </StatusBadge>
+          ) : meta.started ? (
+            <StatusBadge tone="neutral">Ya comenzó</StatusBadge>
           ) : meta.isFull ? (
             <StatusBadge tone="rose">Clase llena</StatusBadge>
           ) : (
@@ -470,18 +581,20 @@ export function ClientBookingCalendar({
             className={
               meta.isBooked || meta.isWaitlisted
                 ? "rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                : meta.incompatible || (meta.isFull && !settings.enable_waitlist)
-                  ? "rounded-xl bg-slate-100 px-3.5 py-2 text-xs font-semibold text-slate-500 cursor-pointer"
+                : meta.blockReason
+                  ? "rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-200/70 cursor-pointer"
                   : "btn-primary text-xs py-2 px-4"
             }
           >
             {meta.isBooked || meta.isWaitlisted
-              ? "Ver / Cancelar"
-              : meta.isFull
-                ? settings.enable_waitlist
+              ? meta.started
+                ? "Ver detalle"
+                : "Ver / Cancelar"
+              : meta.blockReason
+                ? `Ver motivo (${meta.blockReason.short})`
+                : meta.isFull
                   ? "Lista de espera"
-                  : "Ver detalles"
-                : "Inscribirme"}
+                  : "Inscribirme"}
           </button>
         </div>
       </div>
@@ -955,11 +1068,6 @@ export function ClientBookingCalendar({
           cls.capacity > 0
             ? Math.min(100, Math.round((cls.enrolled_count / cls.capacity) * 100))
             : 0;
-        const lowBalanceWarn =
-          !meta.isBooked &&
-          !meta.isWaitlisted &&
-          !settings.allow_negative_balance &&
-          student.balance_minutes < cls.duration_minutes;
 
         return (
           <div
@@ -1101,34 +1209,49 @@ export function ClientBookingCalendar({
                   </span>
                 </div>
 
-                {/* Warnings */}
-                {meta.incompatible ? (
-                  <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-900 flex items-start gap-2">
-                    <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
-                    <p>
-                      Esta clase es para nivel <strong>{clsLevel.name}</strong>{" "}
-                      y tu perfil actual está en nivel{" "}
-                      <strong>{levelInfo.name}</strong>.
-                    </p>
+                {/* Modal Error Banner (always visible inside the modal if server rejects booking/cancel) */}
+                {modalError ? (
+                  <div
+                    role="alert"
+                    className="rounded-2xl bg-rose-50 border-2 border-rose-300 p-3.5 text-xs sm:text-sm text-rose-900 flex items-start gap-2.5"
+                  >
+                    <AlertCircle className="h-5 w-5 shrink-0 mt-0.5 text-rose-600" />
+                    <div>
+                      <p className="font-bold">No se pudo completar la acción</p>
+                      <p className="mt-0.5">{modalError}</p>
+                    </div>
                   </div>
                 ) : null}
 
-                {lowBalanceWarn ? (
-                  <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-900 flex items-start gap-2">
-                    <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
-                    <p>
-                      Tu saldo actual ({formatMinutes(student.balance_minutes)})
-                      es menor a la duración de esta clase (
-                      {cls.duration_minutes} min). Consulta con la academia si
-                      necesitas renovar tu paquete.
-                    </p>
+                {/* Explicit Blocking Reason Alert (proactively tells user WHY they cannot enroll) */}
+                {meta.blockReason ? (
+                  <div
+                    role="alert"
+                    className="rounded-2xl bg-rose-50 border-2 border-rose-200 p-4 text-xs sm:text-sm text-rose-950 flex items-start gap-2.5"
+                  >
+                    <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5 text-rose-600" />
+                    <div>
+                      <p className="font-bold">{meta.blockReason.title}</p>
+                      <p className="mt-0.5 text-rose-900/90 leading-relaxed">
+                        {meta.blockReason.detail}
+                      </p>
+                    </div>
                   </div>
                 ) : null}
 
                 {/* Cancellation Rule Box */}
                 {meta.isBooked || meta.isWaitlisted ? (
                   <div className="space-y-3">
-                    {meta.isWaitlisted ? (
+                    {meta.started && meta.isBooked ? (
+                      <div className="rounded-2xl bg-slate-100 border border-slate-300 p-3.5 text-xs text-slate-700 flex items-start gap-2">
+                        <Info className="h-4 w-4 text-slate-500 shrink-0 mt-0.5" />
+                        <p>
+                          <strong>Clase ya iniciada:</strong> ya no es posible
+                          cancelar esta reserva porque la sesión comenzó a las{" "}
+                          {formatTime(cls.start_time)}.
+                        </p>
+                      </div>
+                    ) : meta.isWaitlisted ? (
                       <div className="rounded-2xl bg-sky-50 border border-sky-200 p-3.5 text-xs text-sky-950">
                         Salir de la lista de espera no afecta tu saldo.
                       </div>
@@ -1149,18 +1272,20 @@ export function ClientBookingCalendar({
                       </div>
                     )}
 
-                    <div>
-                      <label className="label-field">
-                        Motivo de cancelación (opcional)
-                      </label>
-                      <input
-                        type="text"
-                        value={cancelReason}
-                        onChange={(e) => setCancelReason(e.target.value)}
-                        placeholder="Ej. Contratiempo personal"
-                        className="input-field"
-                      />
-                    </div>
+                    {!(meta.started && meta.isBooked) ? (
+                      <div>
+                        <label className="label-field">
+                          Motivo de cancelación (opcional)
+                        </label>
+                        <input
+                          type="text"
+                          value={cancelReason}
+                          onChange={(e) => setCancelReason(e.target.value)}
+                          placeholder="Ej. Contratiempo personal"
+                          className="input-field"
+                        />
+                      </div>
+                    ) : null}
                   </div>
                 ) : (
                   <div className="rounded-2xl bg-sky-50 border border-sky-200 p-3.5 text-xs text-sky-950 flex items-start gap-2">
@@ -1192,36 +1317,34 @@ export function ClientBookingCalendar({
                   </button>
 
                   {meta.isBooked || meta.isWaitlisted ? (
-                    <button
-                      type="button"
-                      onClick={handleConfirmCancel}
-                      disabled={actionBusy}
-                      className="btn-danger w-full sm:w-auto"
-                    >
-                      {actionBusy
-                        ? "Cancelando..."
-                        : meta.isWaitlisted
-                          ? "Salir de lista de espera"
-                          : "Cancelar mi reserva"}
-                    </button>
+                    !(meta.started && meta.isBooked) ? (
+                      <button
+                        type="button"
+                        onClick={handleConfirmCancel}
+                        disabled={actionBusy}
+                        className="btn-danger w-full sm:w-auto"
+                      >
+                        {actionBusy
+                          ? "Cancelando..."
+                          : meta.isWaitlisted
+                            ? "Salir de lista de espera"
+                            : "Cancelar mi reserva"}
+                      </button>
+                    ) : null
                   ) : (
                     <button
                       type="button"
                       onClick={handleConfirmBook}
-                      disabled={
-                        actionBusy ||
-                        meta.incompatible ||
-                        (meta.isFull && !settings.enable_waitlist)
-                      }
+                      disabled={actionBusy || Boolean(meta.blockReason)}
                       className="btn-primary w-full sm:w-auto"
                     >
                       {actionBusy
                         ? "Confirmando..."
-                        : meta.isFull
-                          ? settings.enable_waitlist
+                        : meta.blockReason
+                          ? meta.blockReason.short
+                          : meta.isFull
                             ? "Confirmar lista de espera"
-                            : "Sin cupo disponible"
-                          : "Confirmar inscripción"}
+                            : "Confirmar inscripción"}
                     </button>
                   )}
                 </div>
