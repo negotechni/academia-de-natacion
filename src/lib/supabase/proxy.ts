@@ -10,6 +10,7 @@ const PUBLIC_PATHS = [
   "/manifest.webmanifest",
   "/sw.js",
   "/auth/callback",
+  "/api/client/activate",
   "/api/superadmin/bootstrap",
 ];
 

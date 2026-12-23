@@ -130,6 +130,69 @@ export function ActivateAccountClient({
       const supabase = createClient();
 
       if (authMode === "signup") {
+        // Prefer instant server-validated activation via single-use invitation token
+        // (avoids waiting for confirmation email when SUPABASE_SERVICE_ROLE_KEY is configured).
+        const activateRes = await fetch("/api/client/activate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            token,
+            password,
+            fullName: fullName.trim() || inspection.full_name || "",
+          }),
+        });
+
+        const activateJson = (await activateRes.json().catch(() => ({}))) as {
+          ok?: boolean;
+          fallback?: boolean;
+          accountExists?: boolean;
+          error?: string;
+        };
+
+        if (activateRes.ok && activateJson.ok) {
+          const { error: signInErr } = await supabase.auth.signInWithPassword({
+            email: invitedEmail,
+            password,
+          });
+          if (signInErr) {
+            setError(
+              "Tu cuenta fue creada, pero no pudimos iniciar sesión automáticamente. Cambia a 'Ya tengo cuenta' e inicia sesión."
+            );
+            setAuthMode("login");
+            return;
+          }
+          const { error: rpcErr } = await supabase.rpc(
+            "accept_client_invitation",
+            { p_raw_token: token }
+          );
+          if (rpcErr) {
+            setError(rpcErr.message);
+            return;
+          }
+          router.push("/portal");
+          router.refresh();
+          return;
+        }
+
+        if (activateJson.accountExists) {
+          setAuthMode("login");
+          setError(
+            activateJson.error ||
+              "Este correo ya tiene una cuenta. Inicia sesión con tu contraseña para vincular esta invitación."
+          );
+          return;
+        }
+
+        if (!activateJson.fallback && activateRes.status !== 501) {
+          setError(
+            activateJson.error ||
+              "No se pudo completar la activación con este enlace."
+          );
+          return;
+        }
+
+        // Graceful fallback when SUPABASE_SERVICE_ROLE_KEY is not configured yet:
+        // standard Supabase Auth email verification signup (uses Custom SMTP).
         const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(
           `/activar?token=${token}`
         )}`;
