@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { requireActiveStaff } from "@/lib/auth";
+import { getAcademySettings, requireActiveStaff } from "@/lib/auth";
 import type {
   AcademyInvitation,
   AcademyMembership,
@@ -12,7 +12,10 @@ export const dynamic = "force-dynamic";
 
 export default async function InstructorsPage() {
   const ctx = await requireActiveStaff(["admin", "reception"]);
-  const supabase = await createClient();
+  const [settings, supabase] = await Promise.all([
+    getAcademySettings(ctx.academyId),
+    createClient(),
+  ]);
 
   const [instructorsRes, membershipsRes, invitationsRes, classesRes] =
     await Promise.all([
@@ -70,7 +73,7 @@ export default async function InstructorsPage() {
       invitations={(invitationsRes.data ?? []) as AcademyInvitation[]}
       role={ctx.role}
       currentUserId={ctx.userId}
-      academyName={ctx.academy.name}
+      academyName={settings.academy_name || ctx.academy.name}
     />
   );
 }

@@ -68,6 +68,7 @@ export interface AcademyInvitation {
   email: string;
   full_name: string | null;
   role: UserRole;
+  instructor_id?: string | null;
   status: InvitationStatus;
   invited_by: string | null;
   accepted_by: string | null;

@@ -6,6 +6,7 @@ import {
   Check,
   CheckCircle2,
   ClipboardCopy,
+  GraduationCap,
   Link2,
   MailPlus,
   MessageCircle,
@@ -13,6 +14,7 @@ import {
   ShieldCheck,
   UserCheck,
   UserPlus,
+  Users,
   X,
   XCircle,
 } from "lucide-react";
@@ -23,12 +25,19 @@ import {
   revokeClientInvitationAction,
   revokeClientLinkAction,
 } from "@/actions/client-access";
-import { formatDateTime } from "@/lib/format";
+import {
+  inviteAcademyMemberAction,
+  revokeAcademyInvitationAction,
+} from "@/actions/instructors";
+import { formatDate, formatDateTime, ROLE_LABELS } from "@/lib/format";
 import type {
+  AcademyInvitation,
   ClientInvitation,
   ClientRegistrationRequest,
   ClientStudentLink,
+  Instructor,
   Student,
+  UserRole,
 } from "@/lib/types";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ToastBanner } from "@/components/ui/ToastBanner";
@@ -38,25 +47,36 @@ type AccessTab = "invitar" | "solicitudes" | "vinculos";
 export function ClientAccessAdminClient({
   academySlug,
   academyName,
+  role,
   renderedAtMs,
   students,
+  instructors,
   invitations,
+  staffInvitations,
   requests,
   links,
 }: {
   academySlug: string;
   academyName: string;
+  role: UserRole;
   renderedAtMs: number;
   students: Pick<
     Student,
     "id" | "full_name" | "email" | "is_minor" | "status" | "level_code"
   >[];
+  instructors: Pick<
+    Instructor,
+    "id" | "full_name" | "email" | "phone" | "profile_id" | "is_active"
+  >[];
   invitations: ClientInvitation[];
+  staffInvitations: AcademyInvitation[];
   requests: ClientRegistrationRequest[];
   links: ClientStudentLink[];
 }) {
   const router = useRouter();
+  const isAdmin = role === "admin";
   const [tab, setTab] = useState<AccessTab>("invitar");
+  const [inviteType, setInviteType] = useState<"client" | "instructor">("client");
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
@@ -64,13 +84,28 @@ export function ClientAccessAdminClient({
   const [generatedLink, setGeneratedLink] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  // Invite Form
+  // Client Invite Form
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
   const [relationship, setRelationship] = useState("Titular");
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [expiresHours, setExpiresHours] = useState("72");
   const [inviting, setInviting] = useState(false);
+
+  // Instructor Invite Form
+  const [selectedInstructorId, setSelectedInstructorId] = useState<string>(
+    instructors.find((i) => !i.profile_id)?.id ?? "__create__"
+  );
+  const [instEmail, setInstEmail] = useState(
+    instructors.find((i) => !i.profile_id)?.email ?? ""
+  );
+  const [instName, setInstName] = useState(
+    instructors.find((i) => !i.profile_id)?.full_name ?? ""
+  );
+  const [instPhone, setInstPhone] = useState(
+    instructors.find((i) => !i.profile_id)?.phone ?? ""
+  );
+  const [instSpecialties, setInstSpecialties] = useState("");
 
   // Request review modal
   const [reviewReq, setReviewReq] = useState<ClientRegistrationRequest | null>(
@@ -113,9 +148,84 @@ export function ClientAccessAdminClient({
   }
 
   function toggleStudent(id: string) {
-    setSelectedStudentIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
+    setSelectedStudentIds((prev) => {
+      const next = prev.includes(id)
+        ? prev.filter((x) => x !== id)
+        : [...prev, id];
+      // Auto-fill name & email if selecting a single adult student and inputs are still blank
+      if (next.length === 1 && !prev.includes(id)) {
+        const picked = students.find((s) => s.id === id);
+        if (picked && !picked.is_minor) {
+          if (!fullName.trim()) setFullName(picked.full_name);
+          if (!email.trim() && picked.email) setEmail(picked.email);
+        }
+      }
+      return next;
+    });
+  }
+
+  function handleSelectInstructorForInvite(val: string) {
+    setSelectedInstructorId(val);
+    if (val === "__create__") {
+      setInstName("");
+      setInstEmail("");
+      setInstPhone("");
+      return;
+    }
+    const picked = instructors.find((i) => i.id === val);
+    if (picked) {
+      setInstName(picked.full_name);
+      setInstEmail(picked.email ?? "");
+      setInstPhone(picked.phone ?? "");
+    }
+  }
+
+  async function handleSendInstructorInvite(e: React.FormEvent) {
+    e.preventDefault();
+    setInviting(true);
+    setFeedback(null);
+    setGeneratedLink(null);
+    const isCreating = selectedInstructorId === "__create__";
+    const res = await inviteAcademyMemberAction({
+      email: instEmail,
+      full_name: instName,
+      role: "instructor",
+      instructor_id: isCreating ? undefined : selectedInstructorId,
+      create_instructor: isCreating,
+      phone: isCreating ? instPhone : undefined,
+      specialties: isCreating
+        ? instSpecialties
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : undefined,
+    });
+    setInviting(false);
+    if (!res.ok) {
+      setFeedback({ type: "error", text: res.error ?? "No se pudo invitar." });
+      return;
+    }
+    setInstEmail("");
+    setInstName("");
+    setInstPhone("");
+    setInstSpecialties("");
+    setSelectedInstructorId("__create__");
+    setFeedback({
+      type: "success",
+      text: res.message ?? "Invitación de instructor enviada.",
+    });
+    router.refresh();
+  }
+
+  async function handleRevokeStaffInvite(id: string) {
+    setFeedback(null);
+    const res = await revokeAcademyInvitationAction(id);
+    if (res.ok) {
+      setFeedback({ type: "success", text: res.message ?? "Revocada." });
+      router.refresh();
+    } else {
+      setFeedback({ type: "error", text: res.error ?? "No se pudo revocar." });
+    }
   }
 
   async function handleSendInvite(e: React.FormEvent) {
@@ -338,117 +448,263 @@ export function ClientAccessAdminClient({
       {/* TAB 1: INVITATIONS */}
       {tab === "invitar" ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <form
-            onSubmit={handleSendInvite}
-            className="lg:col-span-5 card p-5 space-y-4"
-          >
+          <div className="lg:col-span-5 card p-5 space-y-4">
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                Enviar invitación de un solo uso
+                Enviar invitación de acceso
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Selecciona una o varias fichas de alumno (por ejemplo, varios hijos bajo una sola cuenta de padre/madre).
+                Elige si estás invitando a un <strong>Cliente / Responsable</strong> o a un <strong>Instructor</strong> de {academyName}.
               </p>
             </div>
 
-            <div>
-              <label className="label-field">Correo del cliente o responsable *</label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="cliente@correo.com"
-                className="input-field"
-              />
+            {/* Role / Person Type Selector */}
+            <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setInviteType("client");
+                  setFeedback(null);
+                }}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 px-3 text-xs font-bold transition cursor-pointer ${
+                  inviteType === "client"
+                    ? "bg-white text-sky-700 shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <Users className="h-3.5 w-3.5" /> Cliente / Alumno
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setInviteType("instructor");
+                  setFeedback(null);
+                }}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 px-3 text-xs font-bold transition cursor-pointer ${
+                  inviteType === "instructor"
+                    ? "bg-white text-indigo-700 shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <GraduationCap className="h-3.5 w-3.5" /> Instructor
+              </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="label-field">Nombre (opcional)</label>
-                <input
-                  type="text"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Nombre"
-                  className="input-field"
-                />
-              </div>
-              <div>
-                <label className="label-field">Relación *</label>
-                <select
-                  value={relationship}
-                  onChange={(e) => setRelationship(e.target.value)}
-                  className="input-field"
-                >
-                  <option value="Titular">Titular (alumno adulto)</option>
-                  <option value="Madre">Madre</option>
-                  <option value="Padre">Padre</option>
-                  <option value="Responsable">Responsable / Tutor</option>
-                </select>
-              </div>
-            </div>
+            {inviteType === "client" ? (
+              <form onSubmit={handleSendInvite} className="space-y-4">
+                <div>
+                  <label className="label-field">
+                    Fichas de alumno a vincular ({selectedStudentIds.length}{" "}
+                    seleccionadas) *
+                  </label>
+                  <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100 bg-slate-50/50">
+                    {students.length === 0 ? (
+                      <p className="p-3 text-xs text-slate-500">
+                        Primero registra al menos un alumno en el módulo Alumnos.
+                      </p>
+                    ) : (
+                      students.map((s) => (
+                        <label
+                          key={s.id}
+                          className="flex items-center gap-2.5 px-3 py-2 text-xs cursor-pointer hover:bg-white"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedStudentIds.includes(s.id)}
+                            onChange={() => toggleStudent(s.id)}
+                            className="h-4 w-4 rounded border-slate-300 text-sky-600"
+                          />
+                          <span className="font-medium text-slate-900">
+                            {s.full_name}
+                          </span>
+                          {s.is_minor ? (
+                            <StatusBadge tone="purple">Menor</StatusBadge>
+                          ) : null}
+                        </label>
+                      ))
+                    )}
+                  </div>
+                </div>
 
-            <div>
-              <label className="label-field">
-                Fichas de alumno a vincular ({selectedStudentIds.length} seleccionadas) *
-              </label>
-              <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100 bg-slate-50/50">
-                {students.length === 0 ? (
-                  <p className="p-3 text-xs text-slate-500">
-                    Primero registra al menos un alumno en el módulo Alumnos.
-                  </p>
-                ) : (
-                  students.map((s) => (
-                    <label
-                      key={s.id}
-                      className="flex items-center gap-2.5 px-3 py-2 text-xs cursor-pointer hover:bg-white"
+                <div>
+                  <label className="label-field">
+                    Correo del cliente o responsable *
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="cliente@correo.com"
+                    className="input-field"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="label-field">Nombre (opcional)</label>
+                    <input
+                      type="text"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="Nombre"
+                      className="input-field"
+                    />
+                  </div>
+                  <div>
+                    <label className="label-field">Relación *</label>
+                    <select
+                      value={relationship}
+                      onChange={(e) => setRelationship(e.target.value)}
+                      className="input-field"
                     >
-                      <input
-                        type="checkbox"
-                        checked={selectedStudentIds.includes(s.id)}
-                        onChange={() => toggleStudent(s.id)}
-                        className="h-4 w-4 rounded border-slate-300 text-sky-600"
-                      />
-                      <span className="font-medium text-slate-900">
-                        {s.full_name}
-                      </span>
-                      {s.is_minor ? (
-                        <StatusBadge tone="purple">Menor</StatusBadge>
-                      ) : null}
-                    </label>
-                  ))
-                )}
+                      <option value="Titular">Titular (alumno adulto)</option>
+                      <option value="Madre">Madre</option>
+                      <option value="Padre">Padre</option>
+                      <option value="Responsable">Responsable / Tutor</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="label-field">
+                    Vigencia del enlace (horas)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={336}
+                    value={expiresHours}
+                    onChange={(e) => setExpiresHours(e.target.value)}
+                    className="input-field"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={inviting || selectedStudentIds.length === 0}
+                  className="btn-primary w-full"
+                >
+                  <MailPlus className="h-4 w-4" />
+                  {inviting
+                    ? "Generando invitación..."
+                    : "Crear y enviar invitación de cliente"}
+                </button>
+              </form>
+            ) : !isAdmin ? (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+                Solo un <strong>Administrador</strong> de la academia puede
+                invitar y vincular cuentas de <strong>Instructores</strong>.
               </div>
-            </div>
+            ) : (
+              <form onSubmit={handleSendInstructorInvite} className="space-y-4">
+                <div>
+                  <label className="label-field">
+                    ¿A qué instructor deseas invitar? *
+                  </label>
+                  <select
+                    value={selectedInstructorId}
+                    onChange={(e) =>
+                      handleSelectInstructorForInvite(e.target.value)
+                    }
+                    className="input-field"
+                  >
+                    <option value="__create__">
+                      + Crear nueva ficha de instructor al invitar
+                    </option>
+                    {instructors.map((inst) => (
+                      <option key={inst.id} value={inst.id}>
+                        {inst.full_name}
+                        {inst.profile_id
+                          ? " (ya tiene cuenta vinculada)"
+                          : " (sin cuenta todavía)"}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-            <div>
-              <label className="label-field">Vigencia del enlace (horas)</label>
-              <input
-                type="number"
-                min={1}
-                max={336}
-                value={expiresHours}
-                onChange={(e) => setExpiresHours(e.target.value)}
-                className="input-field"
-              />
-            </div>
+                <div>
+                  <label className="label-field">
+                    Nombre completo del instructor *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={instName}
+                    onChange={(e) => setInstName(e.target.value)}
+                    placeholder="Ej. Carlos Méndez"
+                    className="input-field"
+                  />
+                </div>
 
-            <button
-              type="submit"
-              disabled={inviting || selectedStudentIds.length === 0}
-              className="btn-primary w-full"
-            >
-              <MailPlus className="h-4 w-4" />
-              {inviting ? "Generando invitación..." : "Crear y enviar invitación"}
-            </button>
-          </form>
+                <div>
+                  <label className="label-field">
+                    Correo electrónico del instructor *
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={instEmail}
+                    onChange={(e) => setInstEmail(e.target.value)}
+                    placeholder="instructor@correo.com"
+                    className="input-field"
+                  />
+                </div>
+
+                {selectedInstructorId === "__create__" ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="label-field">Teléfono (opcional)</label>
+                      <input
+                        type="tel"
+                        value={instPhone}
+                        onChange={(e) => setInstPhone(e.target.value)}
+                        placeholder="+505 8888-0000"
+                        className="input-field"
+                      />
+                    </div>
+                    <div>
+                      <label className="label-field">
+                        Especialidades (coma)
+                      </label>
+                      <input
+                        type="text"
+                        value={instSpecialties}
+                        onChange={(e) => setInstSpecialties(e.target.value)}
+                        placeholder="Infantil, Crol"
+                        className="input-field"
+                      />
+                    </div>
+                  </div>
+                ) : null}
+
+                <div className="rounded-xl bg-indigo-50 border border-indigo-200 p-3 text-xs text-indigo-950">
+                  El instructor recibirá una invitación con rol{" "}
+                  <strong>Instructor</strong> y quedará{" "}
+                  <strong>vinculado automáticamente</strong> a su ficha para ver
+                  sus clases asignadas y pasar lista.
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={inviting}
+                  className="btn-primary w-full bg-indigo-600 hover:bg-indigo-700"
+                >
+                  <GraduationCap className="h-4 w-4" />
+                  {inviting
+                    ? "Enviando invitación..."
+                    : "Enviar invitación de Instructor"}
+                </button>
+              </form>
+            )}
+          </div>
 
           {/* Invitations History */}
-          <div className="lg:col-span-7 card p-5 space-y-3">
-            <h2 className="text-base font-bold text-slate-900">
-              Invitaciones emitidas ({invitations.length})
-            </h2>
+          <div className="lg:col-span-7 space-y-4">
+            <div className="card p-5 space-y-3">
+              <h2 className="text-base font-bold text-slate-900">
+                Invitaciones a Clientes ({invitations.length})
+              </h2>
             {invitations.length === 0 ? (
               <p className="text-sm text-slate-500 py-8 text-center">
                 No se han emitido invitaciones al portal todavía.
@@ -470,6 +726,7 @@ export function ClientAccessAdminClient({
                           <span className="font-bold text-slate-900">
                             {inv.email}
                           </span>
+                          <StatusBadge tone="sky">Cliente</StatusBadge>
                           <StatusBadge
                             tone={
                               effectiveStatus === "accepted"
@@ -529,6 +786,93 @@ export function ClientAccessAdminClient({
                 })}
               </div>
             )}
+            </div>
+
+            {isAdmin ? (
+              <div className="card p-5 space-y-3">
+                <h2 className="text-base font-bold text-slate-900">
+                  Invitaciones a Instructores y Equipo ({staffInvitations.length})
+                </h2>
+                {staffInvitations.length === 0 ? (
+                  <p className="text-sm text-slate-500 py-4 text-center">
+                    No hay invitaciones de instructores o equipo registradas todavía.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {staffInvitations.map((inv) => {
+                      const instObj = inv.instructor_id
+                        ? instructors.find((i) => i.id === inv.instructor_id)
+                        : null;
+                      const expired =
+                        inv.status === "pending" &&
+                        new Date(inv.expires_at).getTime() <= renderedAtMs;
+                      const effectiveStatus = expired ? "expired" : inv.status;
+                      return (
+                        <div
+                          key={inv.id}
+                          className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="space-y-0.5">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-bold text-slate-900">
+                                {inv.email}
+                              </span>
+                              <StatusBadge tone="indigo">
+                                {ROLE_LABELS[inv.role]}
+                              </StatusBadge>
+                              <StatusBadge
+                                tone={
+                                  effectiveStatus === "accepted"
+                                    ? "emerald"
+                                    : effectiveStatus === "pending"
+                                      ? "amber"
+                                      : "neutral"
+                                }
+                              >
+                                {effectiveStatus === "accepted"
+                                  ? "Aceptada"
+                                  : effectiveStatus === "pending"
+                                    ? "Pendiente"
+                                    : effectiveStatus === "expired"
+                                      ? "Vencida"
+                                      : "Revocada"}
+                              </StatusBadge>
+                            </div>
+                            <p className="text-slate-600">
+                              {instObj ? (
+                                <>
+                                  Ficha de instructor:{" "}
+                                  <strong>{instObj.full_name}</strong>
+                                </>
+                              ) : inv.full_name ? (
+                                <>
+                                  Nombre: <strong>{inv.full_name}</strong>
+                                </>
+                              ) : (
+                                "Miembro de equipo"
+                              )}
+                            </p>
+                            <p className="text-slate-400">
+                              Vence: {formatDate(inv.expires_at)}
+                            </p>
+                          </div>
+
+                          {effectiveStatus === "pending" ? (
+                            <button
+                              type="button"
+                              onClick={() => handleRevokeStaffInvite(inv.id)}
+                              className="rounded-lg border border-rose-200 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 cursor-pointer shrink-0"
+                            >
+                              Revocar
+                            </button>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : null}
           </div>
         </div>
       ) : null}

@@ -1,9 +1,11 @@
 import { createClient } from "@/lib/supabase/server";
-import { requireActiveStaff } from "@/lib/auth";
+import { getAcademySettings, requireActiveStaff } from "@/lib/auth";
 import type {
+  AcademyInvitation,
   ClientInvitation,
   ClientRegistrationRequest,
   ClientStudentLink,
+  Instructor,
   Profile,
   Student,
 } from "@/lib/types";
@@ -17,9 +19,19 @@ function getServerTimestampMs() {
 
 export default async function ClientAccessPage() {
   const ctx = await requireActiveStaff(["admin", "reception"]);
-  const supabase = await createClient();
+  const [settings, supabase] = await Promise.all([
+    getAcademySettings(ctx.academyId),
+    createClient(),
+  ]);
 
-  const [studentsRes, invitationsRes, requestsRes, linksRes] = await Promise.all([
+  const [
+    studentsRes,
+    invitationsRes,
+    requestsRes,
+    linksRes,
+    instructorsRes,
+    staffInvitationsRes,
+  ] = await Promise.all([
     supabase
       .from("students")
       .select("id, full_name, email, is_minor, status, level_code")
@@ -45,6 +57,20 @@ export default async function ClientAccessPage() {
       .eq("academy_id", ctx.academyId)
       .order("created_at", { ascending: false })
       .limit(150),
+    supabase
+      .from("instructors")
+      .select("id, full_name, email, phone, profile_id, is_active")
+      .eq("academy_id", ctx.academyId)
+      .order("is_active", { ascending: false })
+      .order("full_name", { ascending: true }),
+    ctx.role === "admin"
+      ? supabase
+          .from("academy_invitations")
+          .select("*")
+          .eq("academy_id", ctx.academyId)
+          .order("created_at", { ascending: false })
+          .limit(50)
+      : Promise.resolve({ data: [] }),
   ]);
 
   const links = (
@@ -65,7 +91,8 @@ export default async function ClientAccessPage() {
   return (
     <ClientAccessAdminClient
       academySlug={ctx.academy.slug}
-      academyName={ctx.academy.name}
+      academyName={settings.academy_name || ctx.academy.name}
+      role={ctx.role}
       renderedAtMs={renderedAtMs}
       students={
         (studentsRes.data ?? []) as Pick<
@@ -73,7 +100,14 @@ export default async function ClientAccessPage() {
           "id" | "full_name" | "email" | "is_minor" | "status" | "level_code"
         >[]
       }
+      instructors={
+        (instructorsRes.data ?? []) as Pick<
+          Instructor,
+          "id" | "full_name" | "email" | "phone" | "profile_id" | "is_active"
+        >[]
+      }
       invitations={(invitationsRes.data ?? []) as ClientInvitation[]}
+      staffInvitations={(staffInvitationsRes.data ?? []) as AcademyInvitation[]}
       requests={(requestsRes.data ?? []) as ClientRegistrationRequest[]}
       links={links}
     />
