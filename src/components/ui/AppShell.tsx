@@ -28,6 +28,7 @@ import type { Academy, Profile, UserRole } from "@/lib/types";
 import { StatusBadge } from "./StatusBadge";
 import { PwaInstallButton } from "@/components/pwa/PwaInstallButton";
 import { RememberAcademy } from "./RememberAcademy";
+import { ViewModeToggle, useViewMode } from "./ViewModeProvider";
 import { APP_NAME } from "@/lib/brand";
 
 interface NavItem {
@@ -119,6 +120,7 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { easyMode } = useViewMode();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [switching, setSwitching] = useState(false);
@@ -126,6 +128,21 @@ export function AppShell({
   const visibleItems = NAV_ITEMS.filter((item) =>
     item.roles.includes(academyRole)
   );
+
+  const easyBottomTabs =
+    academyRole === "instructor"
+      ? [
+          { href: "/dashboard", label: "Inicio", icon: LayoutDashboard },
+          { href: "/asistencia", label: "Lista", icon: CheckSquare },
+          { href: "/clases", label: "Clases", icon: CalendarDays },
+          { href: "/alumnos", label: "Alumnos", icon: Users },
+        ]
+      : [
+          { href: "/dashboard", label: "Inicio", icon: LayoutDashboard },
+          { href: "/asistencia", label: "Lista", icon: CheckSquare },
+          { href: "/alumnos", label: "Alumnos", icon: Users },
+          { href: "/pagos", label: "Pagos", icon: CreditCard },
+        ];
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -241,6 +258,7 @@ export function AppShell({
             ) : null}
           </div>
         </div>
+        <ViewModeToggle variant="sidebar" />
         <PwaInstallButton variant="sidebar" label="Instalar app" />
         <button
           type="button"
@@ -279,9 +297,12 @@ export function AppShell({
             </span>
           </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <ViewModeToggle variant="header-light" />
           <PwaInstallButton variant="mobile-light" label="Instalar" />
-          <StatusBadge tone="sky">{ROLE_LABELS[academyRole]}</StatusBadge>
+          {!easyMode ? (
+            <StatusBadge tone="sky">{ROLE_LABELS[academyRole]}</StatusBadge>
+          ) : null}
         </div>
       </header>
 
@@ -324,10 +345,56 @@ export function AppShell({
             ) : null}
           </div>
         ) : null}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main
+          className={cn(
+            "flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto",
+            easyMode && "pb-28 lg:pb-8"
+          )}
+        >
           {children}
         </main>
       </div>
+
+      {/* Fixed Bottom Navigation Bar for Phones/Tablets when Modo Fácil is ON */}
+      {easyMode ? (
+        <nav
+          aria-label="Navegación rápida Modo Fácil"
+          className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-white border-t-2 border-slate-200 shadow-[0_-4px_16px_rgba(15,23,42,0.08)] pb-[env(safe-area-inset-bottom)]"
+        >
+          <div className="grid grid-cols-5 gap-1 px-1.5 py-1.5">
+            {easyBottomTabs.map((item) => {
+              const Icon = item.icon;
+              const active =
+                pathname === item.href ||
+                (item.href !== "/dashboard" &&
+                  pathname.startsWith(`${item.href}/`));
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    "flex flex-col items-center justify-center gap-1 rounded-xl py-2 px-1 min-h-[60px] text-xs font-bold transition",
+                    active
+                      ? "bg-sky-600 text-white shadow-xs"
+                      : "text-slate-700 hover:bg-slate-100"
+                  )}
+                >
+                  <Icon className="h-5 w-5 shrink-0" />
+                  <span className="truncate leading-none">{item.label}</span>
+                </Link>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              className="flex flex-col items-center justify-center gap-1 rounded-xl py-2 px-1 min-h-[60px] text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+            >
+              <Menu className="h-5 w-5 shrink-0" />
+              <span className="truncate leading-none">Más</span>
+            </button>
+          </div>
+        </nav>
+      ) : null}
     </div>
   );
 }

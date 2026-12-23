@@ -5,7 +5,12 @@ import { StudentsClient } from "@/components/students/StudentsClient";
 
 export const dynamic = "force-dynamic";
 
-export default async function StudentsPage() {
+export default async function StudentsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ nuevo?: string }>;
+}) {
+  const params = await searchParams;
   const ctx = await requireActiveStaff();
   const [settings, supabase] = await Promise.all([
     getAcademySettings(ctx.academyId),
@@ -24,6 +29,8 @@ export default async function StudentsPage() {
       levels={settings.swimming_levels}
       lowBalanceThreshold={settings.low_balance_threshold_minutes}
       role={ctx.role}
+      academyName={settings.academy_name || ctx.academy.name}
+      initialOpenNew={params.nuevo === "1"}
     />
   );
 }

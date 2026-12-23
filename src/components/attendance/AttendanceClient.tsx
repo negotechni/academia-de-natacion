@@ -5,13 +5,18 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
   CheckSquare,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Info,
   Save,
+  X,
 } from "lucide-react";
 import { saveClassAttendanceBatchAction } from "@/actions/attendance";
+import { useViewMode } from "@/components/ui/ViewModeProvider";
 import {
   ATTENDANCE_STATUS_LABELS,
   computeExpectedChargeMinutes,
@@ -79,6 +84,8 @@ export function AttendanceClient({
   initialClassId?: string;
 }) {
   const router = useRouter();
+  const { easyMode } = useViewMode();
+  const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
   const [dateFilter, setDateFilter] = useState("");
   const [selectedClassId, setSelectedClassId] = useState(
     initialClassId && classes.some((c) => c.id === initialClassId)
@@ -460,92 +467,259 @@ export function AttendanceClient({
                       </div>
 
                       {/* Status Selector Buttons */}
-                      <div className="flex flex-wrap gap-1.5">
-                        {STATUS_OPTIONS.map((opt) => {
-                          const active = row.status === opt.value;
-                          return (
-                            <button
-                              key={opt.value}
-                              type="button"
-                              onClick={() =>
-                                updateRow(row.student_id, { status: opt.value })
-                              }
-                              className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                                active
-                                  ? opt.color
-                                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
-                              }`}
-                            >
-                              {rules[opt.value]?.label ||
-                                ATTENDANCE_STATUS_LABELS[opt.value]}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {/* Time Mode (Scheduled vs Actual) + Notes */}
-                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-                        <div className="sm:col-span-4 flex items-center gap-2">
-                          <Clock className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                          <select
-                            value={row.time_mode}
-                            onChange={(e) =>
-                              updateRow(row.student_id, {
-                                time_mode: e.target.value as
-                                  | "scheduled_duration"
-                                  | "actual_minutes",
-                              })
-                            }
-                            aria-label="Modo de tiempo a descontar"
-                            className="input-field py-2 text-xs"
-                          >
-                            <option value="scheduled_duration">
-                              Duración programada ({selectedClass.duration_minutes} min)
-                            </option>
-                            <option value="actual_minutes">
-                              Tiempo real asistido (min)
-                            </option>
-                          </select>
-                        </div>
-
-                        {row.time_mode === "actual_minutes" ? (
-                          <div className="sm:col-span-2">
-                            <input
-                              type="number"
-                              min={0}
-                              max={360}
-                              value={row.actual_minutes}
-                              onChange={(e) =>
-                                updateRow(row.student_id, {
-                                  actual_minutes: e.target.value,
-                                })
-                              }
-                              placeholder="Min reales"
-                              className="input-field py-2 text-xs"
-                            />
+                      {easyMode ? (
+                        <div className="space-y-3">
+                          <div className="grid grid-cols-3 gap-2">
+                            {(
+                              [
+                                {
+                                  value: "present" as AttendanceStatus,
+                                  label: "Vino",
+                                  icon: Check,
+                                  activeCls:
+                                    "bg-emerald-600 text-white border-emerald-700 shadow-sm",
+                                  idleCls:
+                                    "bg-emerald-50 text-emerald-900 border-emerald-200 hover:bg-emerald-100",
+                                },
+                                {
+                                  value: "late" as AttendanceStatus,
+                                  label: "Tarde",
+                                  icon: Clock,
+                                  activeCls:
+                                    "bg-amber-500 text-white border-amber-600 shadow-sm",
+                                  idleCls:
+                                    "bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100",
+                                },
+                                {
+                                  value: "absent" as AttendanceStatus,
+                                  label: "Faltó",
+                                  icon: X,
+                                  activeCls:
+                                    "bg-rose-600 text-white border-rose-700 shadow-sm",
+                                  idleCls:
+                                    "bg-rose-50 text-rose-900 border-rose-200 hover:bg-rose-100",
+                                },
+                              ] as const
+                            ).map((btn) => {
+                              const Icon = btn.icon;
+                              const isSelected = row.status === btn.value;
+                              return (
+                                <button
+                                  key={btn.value}
+                                  type="button"
+                                  onClick={() =>
+                                    updateRow(row.student_id, {
+                                      status: btn.value,
+                                    })
+                                  }
+                                  className={`flex flex-col sm:flex-row items-center justify-center gap-1.5 rounded-2xl border-2 px-2 py-3.5 min-h-[56px] text-base font-extrabold transition cursor-pointer ${
+                                    isSelected ? btn.activeCls : btn.idleCls
+                                  }`}
+                                >
+                                  <Icon className="h-5 w-5 shrink-0" />
+                                  <span>{btn.label}</span>
+                                </button>
+                              );
+                            })}
                           </div>
-                        ) : null}
 
-                        <div
-                          className={
-                            row.time_mode === "actual_minutes"
-                              ? "sm:col-span-6"
-                              : "sm:col-span-8"
-                          }
-                        >
-                          <input
-                            type="text"
-                            value={row.notes}
-                            onChange={(e) =>
-                              updateRow(row.student_id, {
-                                notes: e.target.value,
-                              })
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedRows((prev) => ({
+                                ...prev,
+                                [row.student_id]: !prev[row.student_id],
+                              }))
                             }
-                            placeholder="Notas de la sesión (opcional)..."
-                            className="input-field py-2 text-xs"
-                          />
+                            className="inline-flex items-center gap-1.5 text-sm font-semibold text-sky-700 hover:underline cursor-pointer"
+                          >
+                            {expandedRows[row.student_id] ? (
+                              <>
+                                <ChevronUp className="h-4 w-4" /> Ocultar más opciones
+                              </>
+                            ) : (
+                              <>
+                                <ChevronDown className="h-4 w-4" /> Más opciones (cancelación, minutos o nota)
+                              </>
+                            )}
+                          </button>
+
+                          {expandedRows[row.student_id] ? (
+                            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-3">
+                              <div className="flex flex-wrap gap-2">
+                                {STATUS_OPTIONS.filter(
+                                  (o) =>
+                                    o.value !== "present" &&
+                                    o.value !== "late" &&
+                                    o.value !== "absent"
+                                ).map((opt) => {
+                                  const active = row.status === opt.value;
+                                  return (
+                                    <button
+                                      key={opt.value}
+                                      type="button"
+                                      onClick={() =>
+                                        updateRow(row.student_id, {
+                                          status: opt.value,
+                                        })
+                                      }
+                                      className={`rounded-xl border-2 px-3 py-2 text-sm font-semibold transition cursor-pointer ${
+                                        active
+                                          ? opt.color
+                                          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                                      }`}
+                                    >
+                                      {rules[opt.value]?.label ||
+                                        ATTENDANCE_STATUS_LABELS[opt.value]}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <select
+                                  value={row.time_mode}
+                                  onChange={(e) =>
+                                    updateRow(row.student_id, {
+                                      time_mode: e.target.value as
+                                        | "scheduled_duration"
+                                        | "actual_minutes",
+                                    })
+                                  }
+                                  aria-label="Modo de tiempo a descontar"
+                                  className="input-field"
+                                >
+                                  <option value="scheduled_duration">
+                                    Duración normal ({selectedClass.duration_minutes} min)
+                                  </option>
+                                  <option value="actual_minutes">
+                                    Tiempo real asistido (min)
+                                  </option>
+                                </select>
+
+                                {row.time_mode === "actual_minutes" ? (
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={360}
+                                    value={row.actual_minutes}
+                                    onChange={(e) =>
+                                      updateRow(row.student_id, {
+                                        actual_minutes: e.target.value,
+                                      })
+                                    }
+                                    placeholder="Minutos reales"
+                                    className="input-field"
+                                  />
+                                ) : null}
+                              </div>
+
+                              <input
+                                type="text"
+                                value={row.notes}
+                                onChange={(e) =>
+                                  updateRow(row.student_id, {
+                                    notes: e.target.value,
+                                  })
+                                }
+                                placeholder="Nota opcional sobre la clase..."
+                                className="input-field"
+                              />
+                            </div>
+                          ) : null}
                         </div>
-                      </div>
+                      ) : (
+                        <>
+                          <div className="flex flex-wrap gap-1.5">
+                            {STATUS_OPTIONS.map((opt) => {
+                              const active = row.status === opt.value;
+                              return (
+                                <button
+                                  key={opt.value}
+                                  type="button"
+                                  onClick={() =>
+                                    updateRow(row.student_id, {
+                                      status: opt.value,
+                                    })
+                                  }
+                                  className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                                    active
+                                      ? opt.color
+                                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                                  }`}
+                                >
+                                  {rules[opt.value]?.label ||
+                                    ATTENDANCE_STATUS_LABELS[opt.value]}
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {/* Time Mode (Scheduled vs Actual) + Notes */}
+                          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+                            <div className="sm:col-span-4 flex items-center gap-2">
+                              <Clock className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                              <select
+                                value={row.time_mode}
+                                onChange={(e) =>
+                                  updateRow(row.student_id, {
+                                    time_mode: e.target.value as
+                                      | "scheduled_duration"
+                                      | "actual_minutes",
+                                  })
+                                }
+                                aria-label="Modo de tiempo a descontar"
+                                className="input-field py-2 text-xs"
+                              >
+                                <option value="scheduled_duration">
+                                  Duración programada ({selectedClass.duration_minutes} min)
+                                </option>
+                                <option value="actual_minutes">
+                                  Tiempo real asistido (min)
+                                </option>
+                              </select>
+                            </div>
+
+                            {row.time_mode === "actual_minutes" ? (
+                              <div className="sm:col-span-2">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={360}
+                                  value={row.actual_minutes}
+                                  onChange={(e) =>
+                                    updateRow(row.student_id, {
+                                      actual_minutes: e.target.value,
+                                    })
+                                  }
+                                  placeholder="Min reales"
+                                  className="input-field py-2 text-xs"
+                                />
+                              </div>
+                            ) : null}
+
+                            <div
+                              className={
+                                row.time_mode === "actual_minutes"
+                                  ? "sm:col-span-6"
+                                  : "sm:col-span-8"
+                              }
+                            >
+                              <input
+                                type="text"
+                                value={row.notes}
+                                onChange={(e) =>
+                                  updateRow(row.student_id, {
+                                    notes: e.target.value,
+                                  })
+                                }
+                                placeholder="Notas de la sesión (opcional)..."
+                                className="input-field py-2 text-xs"
+                              />
+                            </div>
+                          </div>
+                        </>
+                      )}
                     </div>
                   );
                 })}

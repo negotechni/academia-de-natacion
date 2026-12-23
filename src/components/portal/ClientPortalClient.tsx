@@ -52,6 +52,10 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ToastBanner } from "@/components/ui/ToastBanner";
 import { PwaInstallButton } from "@/components/pwa/PwaInstallButton";
 import { RememberAcademy } from "@/components/ui/RememberAcademy";
+import {
+  useViewMode,
+  ViewModeToggle,
+} from "@/components/ui/ViewModeProvider";
 import { APP_NAME } from "@/lib/brand";
 
 type PortalTab = "reservas" | "historial" | "perfil";
@@ -82,6 +86,7 @@ export function ClientPortalClient({
   isSuperadmin: boolean;
 }) {
   const router = useRouter();
+  const { easyMode } = useViewMode();
   const student = activeLink.student;
   const academy = activeLink.academy;
   const academyDisplayName = settings.academy_name || academy.name;
@@ -241,6 +246,7 @@ export function ClientPortalClient({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <ViewModeToggle variant="header-dark" />
             <PwaInstallButton variant="header-dark" label="Instalar app" />
             {hasStaffAccess ? (
               <Link
@@ -277,7 +283,11 @@ export function ClientPortalClient({
         </div>
       </header>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+      <main
+        className={`flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6 ${
+          easyMode ? "pb-28 md:pb-8" : ""
+        }`}
+      >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-sky-700">
@@ -1004,6 +1014,44 @@ export function ClientPortalClient({
             </div>
           </div>
         </div>
+      ) : null}
+
+      {easyMode ? (
+        <nav
+          aria-label="Navegación rápida del Portal"
+          className="fixed bottom-0 inset-x-0 z-40 md:hidden bg-white border-t-2 border-slate-200 shadow-[0_-4px_16px_rgba(15,23,42,0.08)] pb-[env(safe-area-inset-bottom)]"
+        >
+          <div className="grid grid-cols-3 gap-1.5 px-2 py-1.5">
+            {(
+              [
+                { id: "reservas" as PortalTab, label: "Clases", icon: CalendarDays },
+                { id: "historial" as PortalTab, label: "Historial", icon: History },
+                { id: "perfil" as PortalTab, label: "Mi Perfil", icon: User },
+              ] as const
+            ).map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setTab(item.id);
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                  className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2 min-h-[60px] text-xs font-bold transition cursor-pointer ${
+                    active
+                      ? "bg-sky-600 text-white shadow-xs"
+                      : "text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  <Icon className="h-5 w-5 shrink-0" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
       ) : null}
     </div>
   );

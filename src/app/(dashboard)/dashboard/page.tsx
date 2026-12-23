@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Clock,
   CreditCard,
+  MessageCircle,
   Users,
   XCircle,
 } from "lucide-react";
@@ -20,9 +21,11 @@ import {
   getLevelInfo,
   todayInTimezoneISO,
 } from "@/lib/format";
+import { buildWhatsAppHref } from "@/lib/contact";
 import { DemoBadge, StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ProcessExpiredButton } from "@/components/dashboard/ProcessExpiredButton";
+import { DashboardEasyQuickActions } from "@/components/dashboard/DashboardEasyQuickActions";
 import { RememberAcademy } from "@/components/ui/RememberAcademy";
 import { APP_NAME } from "@/lib/brand";
 
@@ -74,7 +77,9 @@ export default async function DashboardPage({
     canSeeFinance
       ? supabase
           .from("students")
-          .select("id, full_name, level_code, balance_minutes, is_demo")
+          .select(
+            "id, full_name, level_code, balance_minutes, phone, is_minor, is_demo, guardians(full_name, phone, is_primary)"
+          )
           .eq("academy_id", ctx.academyId)
           .eq("status", "active")
           .lte("balance_minutes", settings.low_balance_threshold_minutes)
@@ -138,7 +143,14 @@ export default async function DashboardPage({
     full_name: string;
     level_code: string;
     balance_minutes: number;
+    phone: string | null;
+    is_minor: boolean;
     is_demo: boolean;
+    guardians?: Array<{
+      full_name: string;
+      phone: string;
+      is_primary: boolean;
+    }>;
   }>;
 
   const expiringPackages = (expiringPkgsRes.data ?? []) as Array<{
@@ -190,6 +202,12 @@ export default async function DashboardPage({
           Tu rol actual no tiene acceso a la sección solicitada.
         </div>
       ) : null}
+
+      <DashboardEasyQuickActions
+        role={ctx.role}
+        todayClassesCount={todayClasses.length}
+        lowBalanceCount={lowBalanceStudents.length}
+      />
 
       {/* KPI Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -418,30 +436,54 @@ export default async function DashboardPage({
               </p>
             ) : (
               <div className="divide-y divide-slate-100">
-                {lowBalanceStudents.map((st) => (
-                  <div
-                    key={st.id}
-                    className="py-3 flex items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <Link
-                          href={`/alumnos/${st.id}`}
-                          className="truncate text-sm font-semibold text-slate-900 hover:text-sky-700"
-                        >
-                          {st.full_name}
-                        </Link>
-                        {st.is_demo ? <DemoBadge /> : null}
+                {lowBalanceStudents.map((st) => {
+                  const primaryGuardian =
+                    st.guardians?.find((g) => g.is_primary) ?? st.guardians?.[0];
+                  const contactPhone = st.is_minor
+                    ? primaryGuardian?.phone || st.phone
+                    : st.phone || primaryGuardian?.phone;
+                  const waHref = buildWhatsAppHref(
+                    contactPhone,
+                    `Hola, te saludamos de ${academyDisplayName}. Te avisamos con cariño que ${st.full_name} tiene ${formatMinutes(st.balance_minutes)} disponibles de clases. Cuando gustes podemos renovar su paquete.`
+                  );
+                  return (
+                    <div
+                      key={st.id}
+                      className="py-3 flex flex-wrap items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <Link
+                            href={`/alumnos/${st.id}`}
+                            className="truncate text-sm font-semibold text-slate-900 hover:text-sky-700"
+                          >
+                            {st.full_name}
+                          </Link>
+                          {st.is_demo ? <DemoBadge /> : null}
+                        </div>
+                        <p className="text-xs text-slate-500">
+                          Nivel: {getLevelInfo(settings.swimming_levels, st.level_code).name}
+                        </p>
                       </div>
-                      <p className="text-xs text-slate-500">
-                        Nivel: {getLevelInfo(settings.swimming_levels, st.level_code).name}
-                      </p>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {waHref ? (
+                          <a
+                            href={waHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 transition"
+                            title="Enviar aviso por WhatsApp"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" /> Avisar
+                          </a>
+                        ) : null}
+                        <StatusBadge tone={st.balance_minutes <= 0 ? "rose" : "amber"}>
+                          {formatMinutes(st.balance_minutes)}
+                        </StatusBadge>
+                      </div>
                     </div>
-                    <StatusBadge tone={st.balance_minutes <= 0 ? "rose" : "amber"}>
-                      {formatMinutes(st.balance_minutes)}
-                    </StatusBadge>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>

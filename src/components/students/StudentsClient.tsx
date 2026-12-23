@@ -6,7 +6,9 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   Eye,
+  MessageCircle,
   Pencil,
+  Phone,
   Plus,
   Search,
   UserCheck,
@@ -14,6 +16,8 @@ import {
   Users,
 } from "lucide-react";
 import { toggleStudentStatusAction } from "@/actions/students";
+import { buildTelHref, buildWhatsAppHref } from "@/lib/contact";
+import { useViewMode } from "@/components/ui/ViewModeProvider";
 import {
   formatDate,
   formatMinutes,
@@ -32,13 +36,18 @@ export function StudentsClient({
   levels,
   lowBalanceThreshold,
   role,
+  academyName = "la academia",
+  initialOpenNew = false,
 }: {
   students: Student[];
   levels: SwimmingLevel[];
   lowBalanceThreshold: number;
   role: UserRole;
+  academyName?: string;
+  initialOpenNew?: boolean;
 }) {
   const router = useRouter();
+  const { easyMode } = useViewMode();
   const canEdit = role === "admin" || role === "reception";
 
   const [search, setSearch] = useState("");
@@ -46,7 +55,7 @@ export function StudentsClient({
   const [levelFilter, setLevelFilter] = useState<string>("all");
   const [lowOnly, setLowOnly] = useState(false);
 
-  const [modalOpen, setModalOpen] = useState(false);
+  const [modalOpen, setModalOpen] = useState(initialOpenNew && canEdit);
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<Student | null>(null);
   const [confirmLoading, setConfirmLoading] = useState(false);
@@ -197,6 +206,145 @@ export function StudentsClient({
             ) : undefined
           }
         />
+      ) : easyMode ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {filtered.map((st) => {
+            const level = getLevelInfo(levels, st.level_code);
+            const primaryGuardian =
+              st.guardians?.find((g) => g.is_primary) ?? st.guardians?.[0];
+            const isLow =
+              st.status === "active" &&
+              st.balance_minutes <= lowBalanceThreshold;
+            const contactPhone = st.is_minor
+              ? primaryGuardian?.phone || st.phone
+              : st.phone || primaryGuardian?.phone;
+            const telHref = buildTelHref(contactPhone);
+            const waMsg = isLow
+              ? `Hola, te saludamos de ${academyName}. Te avisamos que ${st.full_name} tiene ${formatMinutes(st.balance_minutes)} disponibles de clases.`
+              : `Hola, te saludamos de ${academyName} respecto a las clases de ${st.full_name}.`;
+            const waHref = buildWhatsAppHref(contactPhone, waMsg);
+
+            return (
+              <div
+                key={st.id}
+                className="card p-5 space-y-4 flex flex-col justify-between"
+              >
+                <div className="space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <Link
+                          href={`/alumnos/${st.id}`}
+                          className="text-lg font-extrabold text-slate-900 hover:text-sky-700"
+                        >
+                          {st.full_name}
+                        </Link>
+                        {st.is_minor ? (
+                          <StatusBadge tone="purple">Menor</StatusBadge>
+                        ) : null}
+                        {st.is_demo ? <DemoBadge /> : null}
+                      </div>
+                      <div className="mt-1.5 flex items-center gap-2 flex-wrap">
+                        <span
+                          className="inline-flex items-center rounded-full px-3 py-0.5 text-xs font-bold text-white"
+                          style={{ backgroundColor: level.color }}
+                        >
+                          {level.name}
+                        </span>
+                        <StatusBadge
+                          tone={
+                            st.status === "active"
+                              ? "emerald"
+                              : st.status === "paused"
+                                ? "amber"
+                                : "neutral"
+                          }
+                        >
+                          {STUDENT_STATUS_LABELS[st.status]}
+                        </StatusBadge>
+                      </div>
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      <p className="text-xs font-semibold uppercase text-slate-500">
+                        Horas disponibles
+                      </p>
+                      <p
+                        className={`text-xl font-extrabold ${
+                          st.balance_minutes <= 0
+                            ? "text-rose-600"
+                            : isLow
+                              ? "text-amber-700"
+                              : "text-emerald-700"
+                        }`}
+                      >
+                        {formatMinutes(st.balance_minutes)}
+                      </p>
+                      {isLow ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-700">
+                          <AlertTriangle className="h-3.5 w-3.5" /> Saldo bajo
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-sm text-slate-700">
+                    {st.is_minor && primaryGuardian ? (
+                      <p>
+                        <strong>Responsable:</strong> {primaryGuardian.full_name}{" "}
+                        ({primaryGuardian.relationship}) ·{" "}
+                        <span className="font-semibold">
+                          {primaryGuardian.phone}
+                        </span>
+                      </p>
+                    ) : (
+                      <p>
+                        <strong>Teléfono:</strong>{" "}
+                        {contactPhone || "Sin teléfono registrado"}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  {telHref ? (
+                    <a
+                      href={telHref}
+                      className="btn-secondary w-full text-sky-800 border-sky-200 bg-sky-50 hover:bg-sky-100"
+                    >
+                      <Phone className="h-4 w-4" /> Llamar
+                    </a>
+                  ) : null}
+                  {waHref ? (
+                    <a
+                      href={waHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 min-h-[48px] text-sm font-bold text-white hover:bg-emerald-700 transition"
+                    >
+                      <MessageCircle className="h-4 w-4" /> WhatsApp
+                    </a>
+                  ) : null}
+                  <Link href={`/alumnos/${st.id}`} className="btn-primary w-full">
+                    <Eye className="h-4 w-4" /> Ver ficha
+                  </Link>
+                  {canEdit ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingStudent(st);
+                        setModalOpen(true);
+                      }}
+                      className="btn-secondary w-full"
+                    >
+                      <Pencil className="h-4 w-4" /> Editar
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       ) : (
         <div className="card overflow-hidden">
           <div className="overflow-x-auto">

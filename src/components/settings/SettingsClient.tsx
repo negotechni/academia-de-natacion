@@ -3,9 +3,13 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  ChevronDown,
+  ChevronUp,
   Database,
+  Eye,
   Plus,
   Save,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
 } from "lucide-react";
@@ -14,6 +18,10 @@ import {
   saveAcademySettingsAction,
   seedDemoDataAction,
 } from "@/actions/settings";
+import {
+  useViewMode,
+  ViewModeToggle,
+} from "@/components/ui/ViewModeProvider";
 import type {
   AcademySettings,
   AttendanceDeductionRules,
@@ -43,6 +51,8 @@ export function SettingsClient({
   hasDemoData: boolean;
 }) {
   const router = useRouter();
+  const { easyMode } = useViewMode();
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const isAdmin = role === "admin";
 
   const [academyName, setAcademyName] = useState(settings.academy_name);
@@ -230,6 +240,29 @@ export function SettingsClient({
         />
       ) : null}
 
+      {/* Personal Display Mode Preference (Saved per device) */}
+      <section className="card p-5 sm:p-6 border-sky-200 bg-sky-50/50 space-y-3">
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
+            <Eye className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              Modo de vista en este dispositivo
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 mt-0.5 leading-relaxed">
+              Activa el <strong>Modo Fácil</strong> para usar texto más grande,
+              barra de botones fijos abajo en el celular, pase de lista en 1
+              toque, tarjetas sin desplazamiento lateral y botones directos de
+              Llamada/WhatsApp. Puedes activarlo o quitarlo en cualquier momento.
+            </p>
+          </div>
+        </div>
+        <div>
+          <ViewModeToggle variant="card" />
+        </div>
+      </section>
+
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* General Info */}
         <section className="card p-6 space-y-4">
@@ -278,27 +311,31 @@ export function SettingsClient({
                 className="input-field"
               />
             </div>
-            <div>
-              <label className="label-field">Moneda (código ISO)</label>
-              <input
-                type="text"
-                disabled={!isAdmin}
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value.toUpperCase())}
-                placeholder="USD, MXN, NIO, EUR..."
-                className="input-field"
-              />
-            </div>
-            <div>
-              <label className="label-field">Zona horaria</label>
-              <input
-                type="text"
-                disabled={!isAdmin}
-                value={timezone}
-                onChange={(e) => setTimezone(e.target.value)}
-                className="input-field"
-              />
-            </div>
+            {!easyMode || showAdvanced ? (
+              <>
+                <div>
+                  <label className="label-field">Moneda (código ISO)</label>
+                  <input
+                    type="text"
+                    disabled={!isAdmin}
+                    value={currency}
+                    onChange={(e) => setCurrency(e.target.value.toUpperCase())}
+                    placeholder="USD, MXN, NIO, EUR..."
+                    className="input-field"
+                  />
+                </div>
+                <div>
+                  <label className="label-field">Zona horaria</label>
+                  <input
+                    type="text"
+                    disabled={!isAdmin}
+                    value={timezone}
+                    onChange={(e) => setTimezone(e.target.value)}
+                    className="input-field"
+                  />
+                </div>
+              </>
+            ) : null}
           </div>
         </section>
 
@@ -356,7 +393,9 @@ export function SettingsClient({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {!easyMode || showAdvanced ? (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="label-field">Cancelación fuera de plazo</label>
               <select
@@ -472,8 +511,43 @@ export function SettingsClient({
               />
             </div>
           </div>
+            </>
+          ) : null}
         </section>
 
+        {easyMode ? (
+          <div className="card p-4 bg-slate-50 border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-slate-700">
+              <SlidersHorizontal className="h-5 w-5 text-sky-700 shrink-0" />
+              <div>
+                <p className="font-bold text-slate-900">
+                  Configuración avanzada (técnica)
+                </p>
+                <p className="text-xs text-slate-600">
+                  Zona horaria, moneda, reglas de porcentajes, niveles y datos de prueba.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAdvanced((prev) => !prev)}
+              className="btn-secondary shrink-0"
+            >
+              {showAdvanced ? (
+                <>
+                  <ChevronUp className="h-4 w-4" /> Ocultar opciones técnicas
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="h-4 w-4" /> Mostrar opciones técnicas
+                </>
+              )}
+            </button>
+          </div>
+        ) : null}
+
+        {!easyMode || showAdvanced ? (
+          <>
         {/* Attendance Deduction Rules */}
         <section className="card p-6 space-y-4">
           <div>
@@ -640,6 +714,8 @@ export function SettingsClient({
             ))}
           </div>
         </section>
+          </>
+        ) : null}
 
         {isAdmin ? (
           <div className="flex justify-end">
@@ -652,7 +728,7 @@ export function SettingsClient({
       </form>
 
       {/* Isolated Demo Data Controls */}
-      {isAdmin ? (
+      {isAdmin && (!easyMode || showAdvanced) ? (
         <section
           id="demo"
           className="card p-6 border-amber-200 bg-amber-50/40 space-y-4"

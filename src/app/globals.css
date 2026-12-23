@@ -61,3 +61,45 @@
     @apply block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5;
   }
 }
+
+/* Modo Fácil / Vista Simple: letra más grande, alto contraste y botones táctiles (>= 48px) */
+html[data-view-mode="easy"] {
+  font-size: 18px;
+}
+
+@media (min-width: 1024px) {
+  html[data-view-mode="easy"] {
+    font-size: 17px;
+  }
+}
+
+html[data-view-mode="easy"] .card {
+  border-width: 2px;
+  border-color: #cbd5e1;
+}
+
+html[data-view-mode="easy"] .btn-primary,
+html[data-view-mode="easy"] .btn-secondary,
+html[data-view-mode="easy"] .btn-danger {
+  min-height: 48px;
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+  padding-left: 1.15rem;
+  padding-right: 1.15rem;
+  font-size: 1rem;
+  border-radius: 0.9rem;
+}
+
+html[data-view-mode="easy"] .input-field {
+  min-height: 48px;
+  font-size: 1rem;
+  border-width: 2px;
+  border-color: #94a3b8;
+  padding-top: 0.7rem;
+  padding-bottom: 0.7rem;
+}
+
+html[data-view-mode="easy"] .label-field {
+  font-size: 0.85rem;
+  color: #334155;
+}

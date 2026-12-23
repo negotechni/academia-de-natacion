@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { PwaInstallProvider } from "@/components/pwa/PwaInstallProvider";
+import { ViewModeProvider } from "@/components/ui/ViewModeProvider";
 import { APP_DESCRIPTION, APP_NAME, APP_SHORT_NAME } from "@/lib/brand";
 import "./globals.css";
 
@@ -50,7 +51,9 @@ export default function RootLayout({
   return (
     <html lang="es" className={plusJakarta.variable}>
       <body className="min-h-screen font-sans">
-        <PwaInstallProvider>{children}</PwaInstallProvider>
+        <ViewModeProvider>
+          <PwaInstallProvider>{children}</PwaInstallProvider>
+        </ViewModeProvider>
       </body>
     </html>
   );

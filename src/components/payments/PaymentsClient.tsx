@@ -8,6 +8,7 @@ import {
   savePaymentAction,
   updatePaymentStatusAction,
 } from "@/actions/payments";
+import { useViewMode } from "@/components/ui/ViewModeProvider";
 import {
   formatCurrency,
   formatDate,
@@ -41,6 +42,7 @@ export function PaymentsClient({
   paymentMethods: string[];
 }) {
   const router = useRouter();
+  const { easyMode } = useViewMode();
   const [statusFilter, setStatusFilter] = useState("all");
   const [methodFilter, setMethodFilter] = useState("all");
   const [modalOpen, setModalOpen] = useState(false);
@@ -221,6 +223,69 @@ export function PaymentsClient({
             </button>
           }
         />
+      ) : easyMode ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {filtered.map((p) => (
+            <div key={p.id} className="card p-5 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Link
+                      href={`/alumnos/${p.student_id}`}
+                      className="text-lg font-extrabold text-slate-900 hover:text-sky-700"
+                    >
+                      {p.student?.full_name ?? "Alumno"}
+                    </Link>
+                    {p.is_demo ? <DemoBadge /> : null}
+                  </div>
+                  <p className="text-sm text-slate-600 mt-0.5">
+                    {p.student_package?.package_name || "Pago general"}
+                  </p>
+                </div>
+                <p className="text-xl font-extrabold text-emerald-700 shrink-0">
+                  {formatCurrency(p.amount, p.currency)}
+                </p>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-sm text-slate-700 flex flex-wrap justify-between gap-2">
+                <span>
+                  <strong>Fecha:</strong> {formatDate(p.payment_date)}
+                </span>
+                <span>
+                  <strong>Método:</strong> {p.payment_method}
+                </span>
+                {p.reference ? (
+                  <span className="w-full text-slate-500">
+                    Ref: {p.reference}
+                  </span>
+                ) : null}
+                {p.notes ? (
+                  <span className="w-full text-slate-500">{p.notes}</span>
+                ) : null}
+              </div>
+
+              <div className="flex items-center justify-between gap-3 pt-1">
+                <span className="text-sm font-bold text-slate-700">Estado:</span>
+                <select
+                  value={p.status}
+                  onChange={(e) =>
+                    handleQuickStatus(p.id, e.target.value as PaymentStatus)
+                  }
+                  aria-label={`Estado pago ${p.id}`}
+                  className="input-field max-w-[210px] font-bold"
+                >
+                  {(
+                    Object.keys(PAYMENT_STATUS_LABELS) as PaymentStatus[]
+                  ).map((st) => (
+                    <option key={st} value={st}>
+                      {PAYMENT_STATUS_LABELS[st]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          ))}
+        </div>
       ) : (
         <div className="card overflow-hidden">
           <div className="overflow-x-auto">
