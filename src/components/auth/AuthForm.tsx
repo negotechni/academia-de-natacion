@@ -1,23 +1,46 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, KeyRound, Lock, Mail, Waves } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import {
+  APP_NAME,
+  APP_TAGLINE,
+  LAST_ACADEMY_STORAGE_KEY,
+} from "@/lib/brand";
 import { ToastBanner } from "@/components/ui/ToastBanner";
 import { PwaInstallButton } from "@/components/pwa/PwaInstallButton";
+
+const emptySubscribe = () => () => {};
+function getStoredAcademyName(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(LAST_ACADEMY_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
 
 export function AuthForm({
   mode,
   isInitialSetup,
   initialError = null,
+  academyName = null,
 }: {
   mode: "login" | "register";
   isInitialSetup: boolean;
   initialError?: string | null;
+  academyName?: string | null;
 }) {
   const router = useRouter();
+  const rememberedAcademy = useSyncExternalStore(
+    emptySubscribe,
+    getStoredAcademyName,
+    () => null
+  );
+  const displayAcademyName = academyName || rememberedAcademy;
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -184,15 +207,17 @@ export function AuthForm({
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#0c2d48] via-[#0e4268] to-sky-700 p-4">
       <div className="w-full max-w-md rounded-3xl bg-white p-5 sm:p-8 shadow-2xl border border-white/20">
         <div className="flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-100 text-sky-700">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0c2d48] to-sky-600 text-white shadow-xs">
             <Waves className="h-6 w-6" />
           </div>
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">
-              Academia de Natación
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold text-slate-900 truncate">
+              {APP_NAME}
             </h1>
-            <p className="text-xs text-slate-500">
-              Plataforma de administración diaria
+            <p className="text-xs text-slate-500 truncate">
+              {displayAcademyName
+                ? `Bienvenido a ${displayAcademyName}`
+                : APP_TAGLINE}
             </p>
           </div>
         </div>
@@ -219,7 +244,9 @@ export function AuthForm({
               {recoveryMode
                 ? "Establecer o restablecer contraseña"
                 : mode === "login"
-                  ? "Iniciar sesión"
+                  ? displayAcademyName
+                    ? `¡Bienvenido a ${displayAcademyName}!`
+                    : `Bienvenido a ${APP_NAME}`
                   : "Crear cuenta de personal"}
             </h2>
             <p className="mt-1 text-sm text-slate-500">

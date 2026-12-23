@@ -44,7 +44,7 @@ export interface AcademyStaffContext {
 
 export const DEFAULT_SETTINGS: Omit<AcademySettings, "academy_id"> = {
   id: 1,
-  academy_name: "Academia de Natación",
+  academy_name: "Mi Academia",
   academy_phone: "",
   academy_email: "",
   academy_address: "",

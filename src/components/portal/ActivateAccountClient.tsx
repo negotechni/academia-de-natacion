@@ -17,6 +17,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { formatDateTime } from "@/lib/format";
 import { ToastBanner } from "@/components/ui/ToastBanner";
+import { APP_NAME } from "@/lib/brand";
 
 export interface InvitationInspection {
   valid: boolean;
@@ -202,10 +203,12 @@ export function ActivateAccountClient({
           </div>
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-sky-700">
-              Portal de Clientes
+              {APP_NAME} · Portal de Clientes
             </p>
             <h1 className="text-xl font-bold text-slate-900">
-              {inspection.academy_name || "Activación de cuenta"}
+              {inspection.academy_name
+                ? `¡Bienvenido a ${inspection.academy_name}!`
+                : "Activación de cuenta"}
             </h1>
           </div>
         </div>

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { PwaInstallProvider } from "@/components/pwa/PwaInstallProvider";
+import { APP_DESCRIPTION, APP_NAME, APP_SHORT_NAME } from "@/lib/brand";
 import "./globals.css";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -17,15 +18,14 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "Academia de Natación — Gestión Integral",
-  description:
-    "Sistema web instalable para academias de natación: portal de clientes y reservas, alumnos, paquetes de horas, clases, asistencia, instructores, pagos y reportes.",
-  applicationName: "Academia de Natación",
+  title: `${APP_NAME} — Gestión para Academias de Natación`,
+  description: APP_DESCRIPTION,
+  applicationName: APP_NAME,
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "Natación",
+    title: APP_SHORT_NAME,
   },
   icons: {
     icon: [

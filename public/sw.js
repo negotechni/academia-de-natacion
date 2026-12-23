@@ -1,8 +1,8 @@
-// Service Worker para Academia de Natación (PWA instalable segura)
+// Service Worker para NadoFlow (PWA instalable segura)
 // Política: NUNCA cachea respuestas de Supabase, Server Actions ni páginas autenticadas.
 // Solo cachea activos estáticos inmutables y la página /offline para respaldo sin conexión.
 
-const CACHE_NAME = "academia-natacion-static-v1";
+const CACHE_NAME = "nadoflow-static-v2";
 const OFFLINE_URL = "/offline";
 const PRECACHE_ASSETS = [
   OFFLINE_URL,

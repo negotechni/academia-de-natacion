@@ -6,6 +6,7 @@ import { CheckCircle2, Clock, Send, Waves } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { SwimmingLevel } from "@/lib/types";
 import { ToastBanner } from "@/components/ui/ToastBanner";
+import { APP_NAME } from "@/lib/brand";
 
 export function RegistrationRequestForm({
   academy,
@@ -80,9 +81,11 @@ export function RegistrationRequestForm({
           </div>
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-sky-700">
-              Solicitud de acceso al portal
+              {APP_NAME} · Solicitud de acceso
             </p>
-            <h1 className="text-xl font-bold text-slate-900">{academy.name}</h1>
+            <h1 className="text-xl font-bold text-slate-900">
+              ¡Bienvenido a {academy.name}!
+            </h1>
           </div>
         </div>
 

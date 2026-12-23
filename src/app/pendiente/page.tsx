@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { Clock, Waves } from "lucide-react";
 import { getPlatformAuthContext } from "@/lib/auth";
 import { SignOutButton } from "@/components/auth/SignOutButton";
+import { APP_NAME } from "@/lib/brand";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,7 @@ export default async function PendingApprovalPage() {
         </div>
         <div className="mt-4 flex items-center justify-center gap-1.5 text-sky-700 text-xs font-semibold">
           <Waves className="h-4 w-4" />
-          Plataforma de Academias de Natación
+          {APP_NAME}
         </div>
         <h1 className="mt-2 text-xl font-bold text-slate-900">
           Cuenta pendiente de asignación

@@ -51,6 +51,8 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ToastBanner } from "@/components/ui/ToastBanner";
 import { PwaInstallButton } from "@/components/pwa/PwaInstallButton";
+import { RememberAcademy } from "@/components/ui/RememberAcademy";
+import { APP_NAME } from "@/lib/brand";
 
 type PortalTab = "reservas" | "historial" | "perfil";
 
@@ -82,6 +84,7 @@ export function ClientPortalClient({
   const router = useRouter();
   const student = activeLink.student;
   const academy = activeLink.academy;
+  const academyDisplayName = settings.academy_name || academy.name;
 
   const [tab, setTab] = useState<PortalTab>("reservas");
   const [dateFilter, setDateFilter] = useState("");
@@ -218,6 +221,7 @@ export function ClientPortalClient({
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
+      <RememberAcademy academyName={academyDisplayName} />
       {/* Top Client Portal Header */}
       <header className="bg-[#0c2d48] text-white sticky top-0 z-30 border-b border-white/10">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
@@ -227,10 +231,11 @@ export function ClientPortalClient({
             </div>
             <div>
               <p className="font-bold text-base leading-tight">
-                {settings.academy_name || academy.name}
+                {academyDisplayName}
               </p>
               <p className="text-xs text-sky-200/80">
-                Portal de Clientes · {profile.full_name || profile.email}
+                {APP_NAME} · Portal de Clientes ·{" "}
+                {profile.full_name || profile.email}
               </p>
             </div>
           </div>
@@ -273,6 +278,21 @@ export function ClientPortalClient({
       </header>
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-sky-700">
+              {APP_NAME} · Portal de Clientes
+            </p>
+            <h1 className="text-2xl font-bold text-slate-900">
+              ¡Bienvenido a {academyDisplayName}!
+            </h1>
+            <p className="text-sm text-slate-500">
+              Hola, {student.full_name}. Consulta tu saldo de clases, calendario
+              y reservas.
+            </p>
+          </div>
+        </div>
+
         <PwaInstallButton variant="banner" label="Instalar app" />
 
         {/* Multi-Student Switcher for Parents/Guardians */}

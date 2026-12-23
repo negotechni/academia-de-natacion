@@ -27,6 +27,8 @@ import { cn, ROLE_LABELS } from "@/lib/format";
 import type { Academy, Profile, UserRole } from "@/lib/types";
 import { StatusBadge } from "./StatusBadge";
 import { PwaInstallButton } from "@/components/pwa/PwaInstallButton";
+import { RememberAcademy } from "./RememberAcademy";
+import { APP_NAME } from "@/lib/brand";
 
 interface NavItem {
   href: string;
@@ -155,7 +157,9 @@ export function AppShell({
             <p className="truncate text-sm font-bold text-white leading-tight">
               {academyName}
             </p>
-            <p className="text-[11px] text-sky-200/80">Control diario</p>
+            <p className="text-[11px] text-sky-200/80">
+              {APP_NAME} · Control diario
+            </p>
           </div>
         </div>
 
@@ -253,6 +257,7 @@ export function AppShell({
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-slate-50">
+      <RememberAcademy academyName={academyName} />
       <aside className="hidden lg:fixed lg:inset-y-0 lg:flex lg:w-64 lg:flex-col z-30">
         {sidebarContent}
       </aside>

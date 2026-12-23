@@ -23,6 +23,8 @@ import {
 import { DemoBadge, StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ProcessExpiredButton } from "@/components/dashboard/ProcessExpiredButton";
+import { RememberAcademy } from "@/components/ui/RememberAcademy";
+import { APP_NAME } from "@/lib/brand";
 
 export const dynamic = "force-dynamic";
 
@@ -153,13 +155,22 @@ export default async function DashboardPage({
     0
   );
 
+  const academyDisplayName = settings.academy_name || ctx.academy.name;
+
   return (
     <div className="space-y-6">
+      <RememberAcademy academyName={academyDisplayName} />
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Panel Principal</h1>
+          <p className="text-xs font-semibold uppercase tracking-wide text-sky-700">
+            {APP_NAME} · Panel de gestión
+          </p>
+          <h1 className="text-2xl font-bold text-slate-900">
+            ¡Bienvenido a {academyDisplayName}!
+          </h1>
           <p className="text-sm text-slate-500">
-            Resumen operativo de hoy ({formatDate(today)}) y del mes en curso.
+            Hola, {ctx.profile.full_name || ctx.email} · Resumen de hoy (
+            {formatDate(today)}) y del mes en curso.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

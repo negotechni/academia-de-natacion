@@ -19,6 +19,8 @@ import {
   X,
 } from "lucide-react";
 
+import { APP_NAME } from "@/lib/brand";
+
 interface BeforeInstallPromptEvent extends Event {
   readonly platforms: string[];
   prompt: () => Promise<void>;
@@ -179,7 +181,7 @@ export function PwaInstallProvider({
                 </div>
                 <div>
                   <h2 className="text-base font-bold text-slate-900">
-                    Instalar Academia de Natación
+                    Instalar {APP_NAME}
                   </h2>
                   <p className="text-xs text-slate-500">
                     Funciona para Portal de Clientes y Panel de Administrador

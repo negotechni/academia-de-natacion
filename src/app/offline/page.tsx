@@ -1,5 +1,6 @@
 import { Waves, WifiOff } from "lucide-react";
 import { OfflineRetryButton } from "@/components/pwa/OfflineRetryButton";
+import { APP_NAME } from "@/lib/brand";
 
 export default function OfflinePage() {
   return (
@@ -10,7 +11,7 @@ export default function OfflinePage() {
         </div>
         <div className="space-y-2">
           <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-sky-700">
-            <Waves className="h-3.5 w-3.5" /> Academia de Natación
+            <Waves className="h-3.5 w-3.5" /> {APP_NAME}
           </p>
           <h1 className="text-xl font-bold text-slate-900">
             Sin conexión a internet

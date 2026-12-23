@@ -57,6 +57,7 @@ import type {
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ToastBanner } from "@/components/ui/ToastBanner";
 import { PwaInstallButton } from "@/components/pwa/PwaInstallButton";
+import { APP_NAME } from "@/lib/brand";
 
 type SuperTab = "academies" | "users" | "invitations" | "audit";
 
@@ -448,7 +449,7 @@ export function SuperadminClient({
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-bold text-base tracking-tight">
-                  Consola Global de Superadministración
+                  {APP_NAME} · Consola Global
                 </span>
                 <span className="rounded-md bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-200 ring-1 ring-amber-400/30">
                   SUPERADMIN

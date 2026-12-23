@@ -6,11 +6,20 @@ export const dynamic = "force-dynamic";
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; academia?: string }>;
 }) {
   const params = await searchParams;
   const supabase = await createClient();
-  const { data: needsSetup } = await supabase.rpc("is_initial_setup_needed");
+
+  const [{ data: needsSetup }, academyRes] = await Promise.all([
+    supabase.rpc("is_initial_setup_needed"),
+    params.academia
+      ? supabase.rpc("get_public_academy_by_slug", { p_slug: params.academia })
+      : Promise.resolve({ data: null }),
+  ]);
+
+  const detectedAcademyName =
+    (academyRes.data as { name?: string } | null)?.name ?? null;
 
   const initialError =
     params.error === "session_revoked"
@@ -26,6 +35,7 @@ export default async function LoginPage({
       mode="login"
       isInitialSetup={Boolean(needsSetup)}
       initialError={initialError}
+      academyName={detectedAcademyName}
     />
   );
 }
