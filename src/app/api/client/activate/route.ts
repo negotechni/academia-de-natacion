@@ -166,43 +166,36 @@ export async function POST(request: Request) {
   }
 
   // Email already exists in auth.users.
-  // NEVER overwrite a confirmed account's password.
-  // Only recover an unconfirmed, never-signed-in account that got stuck waiting for an email.
-  const { data: existingProfile } = await admin
-    .from("profiles")
-    .select("id")
-    .ilike("email", invitedEmail)
-    .maybeSingle();
+  // NEVER overwrite a confirmed account that already has a password.
+  // Allow completing activation ONLY if the user has no password yet (e.g. created by inviteUserByEmail)
+  // OR is a stuck unconfirmed signup that has never signed in.
+  const { data: pendingUserId } = await admin.rpc(
+    "get_activatable_pending_user_id",
+    { p_email: invitedEmail }
+  );
 
-  if (existingProfile?.id) {
+  if (typeof pendingUserId === "string" && pendingUserId.length > 0) {
     const { data: authLookup } = await admin.auth.admin.getUserById(
-      existingProfile.id
+      pendingUserId
     );
     const existingAuthUser = authLookup?.user;
-    const isStuckUnconfirmed =
-      Boolean(existingAuthUser) &&
-      !existingAuthUser?.email_confirmed_at &&
-      !existingAuthUser?.last_sign_in_at;
-
-    if (isStuckUnconfirmed) {
-      const { error: recoverErr } = await admin.auth.admin.updateUserById(
-        existingProfile.id,
-        {
-          password,
-          email_confirm: true,
-          user_metadata: {
-            ...(existingAuthUser?.user_metadata ?? {}),
-            ...(cleanName ? { full_name: cleanName } : {}),
-          },
-        }
-      );
-
-      if (!recoverErr) {
-        return NextResponse.json(
-          { ok: true, email: invitedEmail, recoveredUnconfirmed: true },
-          { status: 200 }
-        );
+    const { error: recoverErr } = await admin.auth.admin.updateUserById(
+      pendingUserId,
+      {
+        password,
+        email_confirm: true,
+        user_metadata: {
+          ...(existingAuthUser?.user_metadata ?? {}),
+          ...(cleanName ? { full_name: cleanName } : {}),
+        },
       }
+    );
+
+    if (!recoverErr) {
+      return NextResponse.json(
+        { ok: true, email: invitedEmail, completedPendingAccount: true },
+        { status: 200 }
+      );
     }
   }
 

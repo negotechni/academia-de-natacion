@@ -30,16 +30,19 @@ export interface InvitationInspection {
   student_names?: string[];
   expires_at?: string;
   account_exists?: boolean;
+  needs_password?: boolean;
 }
 
 export function ActivateAccountClient({
   token,
   inspection,
   currentUserEmail,
+  emailLinkExpired = false,
 }: {
   token: string;
   inspection: InvitationInspection;
   currentUserEmail: string | null;
+  emailLinkExpired?: boolean;
 }) {
   const router = useRouter();
   const [authMode, setAuthMode] = useState<"signup" | "login">(
@@ -52,12 +55,18 @@ export function ActivateAccountClient({
   const [loading, setLoading] = useState(false);
   const [resetSending, setResetSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(
+    emailLinkExpired && inspection.valid
+      ? "Tu enlace del correo ya había expirado, pero tu invitación sigue activa. Crea tu contraseña aquí abajo para entrar al instante."
+      : null
+  );
 
   const invitedEmail = (inspection.email ?? "").toLowerCase();
   const signedInAsInvited =
     Boolean(currentUserEmail) &&
     currentUserEmail?.toLowerCase() === invitedEmail;
+  const signedInNeedsPassword =
+    signedInAsInvited && Boolean(inspection.needs_password);
 
   // Handle Supabase implicit hash token if redirected directly from invite email
   useEffect(() => {
@@ -106,6 +115,48 @@ export function ActivateAccountClient({
       router.refresh();
     } catch {
       setError("No se pudo completar la activación. Intenta nuevamente.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleSetPasswordAndAccept(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setInfo(null);
+
+    if (password.length < 8) {
+      setError("Tu contraseña debe tener al menos 8 caracteres.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError("Las contraseñas no coinciden.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const supabase = createClient();
+      const { error: updateErr } = await supabase.auth.updateUser({
+        password,
+        data: fullName.trim() ? { full_name: fullName.trim() } : undefined,
+      });
+      if (updateErr) {
+        setError(updateErr.message);
+        return;
+      }
+
+      const { error: rpcErr } = await supabase.rpc("accept_client_invitation", {
+        p_raw_token: token,
+      });
+      if (rpcErr) {
+        setError(rpcErr.message);
+        return;
+      }
+      router.push("/portal");
+      router.refresh();
+    } catch {
+      setError("No se pudo guardar tu contraseña y activar el acceso.");
     } finally {
       setLoading(false);
     }
@@ -384,7 +435,84 @@ export function ActivateAccountClient({
             />
             <ToastBanner type="success" message={info} />
 
-            {signedInAsInvited ? (
+            {signedInNeedsPassword ? (
+              <form onSubmit={handleSetPasswordAndAccept} className="space-y-4">
+                <p className="text-sm text-slate-600">
+                  ¡Tu correo <strong>{currentUserEmail}</strong> ya fue
+                  verificado! Crea tu contraseña personal para activar tu acceso
+                  y poder volver a entrar cuando quieras.
+                </p>
+
+                <div>
+                  <label className="label-field">Tu nombre completo</label>
+                  <input
+                    type="text"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Nombre y apellido"
+                    className="input-field"
+                  />
+                </div>
+
+                <div>
+                  <label className="label-field">
+                    Crea tu contraseña (mín. 8 caracteres) *
+                  </label>
+                  <div className="relative">
+                    <KeyRound className="pointer-events-none h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      required
+                      minLength={8}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Solo tú conoces esta contraseña"
+                      className="input-field pl-10 pr-10"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={
+                        showPassword
+                          ? "Ocultar contraseña"
+                          : "Mostrar contraseña"
+                      }
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="label-field">Confirmar contraseña *</label>
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    required
+                    minLength={8}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Repite tu contraseña"
+                    className="input-field"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="btn-primary w-full py-3"
+                >
+                  <UserCheck className="h-4 w-4" />
+                  {loading
+                    ? "Activando acceso..."
+                    : "Guardar contraseña y entrar al portal"}
+                </button>
+              </form>
+            ) : signedInAsInvited ? (
               <div className="space-y-4">
                 <p className="text-sm text-slate-600">
                   Has iniciado sesión con <strong>{currentUserEmail}</strong>.

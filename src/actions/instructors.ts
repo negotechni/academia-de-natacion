@@ -130,14 +130,20 @@ export async function inviteAcademyMemberAction(input: {
     if (adminClient) {
       const appUrl =
         process.env.NEXT_PUBLIC_APP_URL || "https://academia-de-natacion.vercel.app";
-      const { error: inviteErr } = await adminClient.auth.admin.inviteUserByEmail(
-        cleanEmail,
-        {
+      const { data: inviteData, error: inviteErr } =
+        await adminClient.auth.admin.inviteUserByEmail(cleanEmail, {
           redirectTo: `${appUrl}/auth/callback?next=/cambiar-contrasena`,
           data: { full_name: input.full_name?.trim() || "" },
+        });
+      if (!inviteErr) {
+        emailSent = true;
+        if (inviteData.user?.id) {
+          await adminClient
+            .from("profiles")
+            .update({ must_change_password: true })
+            .eq("id", inviteData.user.id);
         }
-      );
-      if (!inviteErr) emailSent = true;
+      }
     }
   }
 

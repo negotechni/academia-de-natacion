@@ -86,7 +86,7 @@ export async function superadminCreateAcademyAction(
         const appUrl =
           process.env.NEXT_PUBLIC_APP_URL ||
           "https://academia-de-natacion.vercel.app";
-        const { error: invErr } =
+        const { data: invData, error: invErr } =
           await adminClient.auth.admin.inviteUserByEmail(
             d.initial_admin_email.toLowerCase(),
             {
@@ -96,6 +96,12 @@ export async function superadminCreateAcademyAction(
           );
         if (!invErr) {
           emailInviteNote = ` Se envió correo de invitación a ${d.initial_admin_email}.`;
+          if (invData.user?.id) {
+            await adminClient
+              .from("profiles")
+              .update({ must_change_password: true })
+              .eq("id", invData.user.id);
+          }
         }
       }
     }
@@ -324,12 +330,20 @@ export async function superadminInviteOrCreateUserAction(
       const appUrl =
         process.env.NEXT_PUBLIC_APP_URL ||
         "https://academia-de-natacion.vercel.app";
-      const { error: emailErr } =
+      const { data: emailData, error: emailErr } =
         await adminClient.auth.admin.inviteUserByEmail(cleanEmail, {
           redirectTo: `${appUrl}/auth/callback?next=/cambiar-contrasena`,
           data: { full_name: d.full_name },
         });
-      if (!emailErr) emailSent = true;
+      if (!emailErr) {
+        emailSent = true;
+        if (emailData.user?.id) {
+          await adminClient
+            .from("profiles")
+            .update({ must_change_password: true })
+            .eq("id", emailData.user.id);
+        }
+      }
     }
   }
 

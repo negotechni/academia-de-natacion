@@ -9,10 +9,11 @@ export const dynamic = "force-dynamic";
 export default async function ActivateClientAccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ token?: string }>;
+  searchParams: Promise<{ token?: string; email_link_expired?: string }>;
 }) {
   const params = await searchParams;
   const token = (params.token ?? "").trim();
+  const emailLinkExpired = params.email_link_expired === "1";
   const supabase = await createClient();
 
   const [{ data: inspectionData }, { data: userData }] = await Promise.all([
@@ -34,6 +35,7 @@ export default async function ActivateClientAccountPage({
       token={token}
       inspection={inspection}
       currentUserEmail={userData.user?.email ?? null}
+      emailLinkExpired={emailLinkExpired}
     />
   );
 }

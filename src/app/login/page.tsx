@@ -26,9 +26,13 @@ export default async function LoginPage({
       ? "Tu sesión fue revocada por seguridad. Inicia sesión nuevamente con tus credenciales."
       : params.error === "profile_unavailable"
         ? "No se pudo cargar tu perfil de usuario. Inicia sesión nuevamente."
-        : params.error === "auth_callback"
-          ? "No se pudo completar la verificación del enlace. Inicia sesión con tu correo y contraseña."
-          : null;
+        : params.error === "auth_callback_pkce"
+          ? "El enlace de verificación expiró o fue abierto en un navegador distinto al que lo solicitó. Inicia sesión con tu correo y contraseña o solicita un enlace nuevo abajo."
+          : params.error === "auth_callback_expired"
+            ? "El enlace del correo ya expiró o ya fue utilizado. Inicia sesión o solicita uno nuevo abajo."
+            : params.error === "auth_callback"
+              ? "No se pudo completar la verificación del enlace. Inicia sesión con tu correo y contraseña."
+              : null;
 
   return (
     <AuthForm
