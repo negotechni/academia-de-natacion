@@ -188,11 +188,19 @@ export function AuthForm({
         if (data.session) {
           router.push("/");
           router.refresh();
+        } else if (
+          data.user &&
+          Array.isArray(data.user.identities) &&
+          data.user.identities.length === 0
+        ) {
+          setError(
+            "Este correo ya tiene una cuenta registrada. Ve a Iniciar sesión (o usa '¿Olvidaste tu contraseña?' si no la recuerdas)."
+          );
         } else {
           setSuccess(
             isInitialSetup
               ? "Cuenta de administrador inicial creada. Revisa tu correo si la confirmación por email está activada, o inicia sesión."
-              : "Cuenta registrada correctamente. Revisa tu correo de confirmación para activar tu acceso."
+              : "Cuenta registrada correctamente. Revisa tu correo de confirmación (y carpeta de spam) para activar tu acceso."
           );
         }
       }

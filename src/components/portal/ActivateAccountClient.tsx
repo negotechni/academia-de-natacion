@@ -29,6 +29,7 @@ export interface InvitationInspection {
   relationship?: string;
   student_names?: string[];
   expires_at?: string;
+  account_exists?: boolean;
 }
 
 export function ActivateAccountClient({
@@ -41,12 +42,15 @@ export function ActivateAccountClient({
   currentUserEmail: string | null;
 }) {
   const router = useRouter();
-  const [authMode, setAuthMode] = useState<"signup" | "login">("signup");
+  const [authMode, setAuthMode] = useState<"signup" | "login">(
+    inspection.account_exists ? "login" : "signup"
+  );
   const [fullName, setFullName] = useState(inspection.full_name ?? "");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [resetSending, setResetSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
@@ -164,8 +168,23 @@ export function ActivateAccountClient({
           return;
         }
 
+        // Supabase returns an empty identities array (without error and without sending any email)
+        // when the email is already registered and confirmed in auth.users.
+        const isExistingConfirmedAccount =
+          Boolean(data.user) &&
+          Array.isArray(data.user?.identities) &&
+          data.user.identities.length === 0;
+
+        if (isExistingConfirmedAccount) {
+          setAuthMode("login");
+          setError(
+            `El correo ${invitedEmail} ya tiene una cuenta registrada. Inicia sesión con tu contraseña para activar este enlace (o pulsa "¿Olvidaste tu contraseña?" abajo).`
+          );
+          return;
+        }
+
         setInfo(
-          `Enviamos un correo de verificación a ${invitedEmail}. Abre el enlace de verificación en tu bandeja de entrada para completar la activación de tu cuenta.`
+          `Enviamos un correo de verificación a ${invitedEmail}. Revisa tu bandeja de entrada o spam y abre el enlace para completar la activación.`
         );
       } else {
         const { error: signInErr } = await supabase.auth.signInWithPassword({
@@ -173,7 +192,9 @@ export function ActivateAccountClient({
           password,
         });
         if (signInErr) {
-          setError("Contraseña incorrecta. Intenta nuevamente.");
+          setError(
+            "Contraseña incorrecta o correo aún sin confirmar. Verifica tu contraseña o usa 'Restablecer contraseña' abajo."
+          );
           return;
         }
         const { error: rpcErr } = await supabase.rpc(
@@ -191,6 +212,33 @@ export function ActivateAccountClient({
       setError("Error de conexión al activar tu cuenta.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleSendPasswordReset() {
+    setError(null);
+    setInfo(null);
+    setResetSending(true);
+    try {
+      const supabase = createClient();
+      const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(
+        `/activar?token=${token}`
+      )}`;
+      const { error: resetErr } = await supabase.auth.resetPasswordForEmail(
+        invitedEmail,
+        { redirectTo }
+      );
+      if (resetErr) {
+        setError(resetErr.message);
+        return;
+      }
+      setInfo(
+        `Enviamos un enlace de recuperación a ${invitedEmail}. Ábrelo para entrar y completar la activación.`
+      );
+    } catch {
+      setError("No se pudo enviar el correo de recuperación.");
+    } finally {
+      setResetSending(false);
     }
   }
 
@@ -425,6 +473,21 @@ export function ActivateAccountClient({
                       ? "Crear cuenta y activar acceso"
                       : "Iniciar sesión y vincular invitación"}
                 </button>
+
+                {authMode === "login" ? (
+                  <div className="text-center pt-1">
+                    <button
+                      type="button"
+                      disabled={resetSending}
+                      onClick={() => void handleSendPasswordReset()}
+                      className="text-xs font-semibold text-sky-700 hover:underline cursor-pointer disabled:opacity-50"
+                    >
+                      {resetSending
+                        ? "Enviando enlace de recuperación..."
+                        : "¿No recuerdas tu contraseña? Enviar enlace de recuperación"}
+                    </button>
+                  </div>
+                ) : null}
               </form>
             )}
           </>

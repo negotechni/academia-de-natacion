@@ -8,6 +8,7 @@ import {
   ClipboardCopy,
   Link2,
   MailPlus,
+  MessageCircle,
   RefreshCw,
   ShieldCheck,
   UserCheck,
@@ -257,33 +258,45 @@ export function ClientAccessAdminClient({
       ) : null}
 
       {generatedLink ? (
-        <div className="card p-4 border-emerald-300 bg-emerald-50 space-y-2">
-          <div className="flex items-center justify-between gap-2">
+        <div className="card p-4 border-emerald-300 bg-emerald-50 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
               <ShieldCheck className="h-4 w-4 text-emerald-700" />
               Enlace seguro de activación (un solo uso):
             </span>
-            <button
-              type="button"
-              onClick={() => copyText("activation_url", generatedLink)}
-              className="btn-secondary text-xs py-1 px-2.5"
-            >
-              {copiedKey === "activation_url" ? (
-                <>
-                  <Check className="h-3.5 w-3.5 text-emerald-600" /> Copiado
-                </>
-              ) : (
-                <>
-                  <ClipboardCopy className="h-3.5 w-3.5" /> Copiar enlace
-                </>
-              )}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => copyText("activation_url", generatedLink)}
+                className="btn-secondary text-xs py-1.5 px-2.5"
+              >
+                {copiedKey === "activation_url" ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-600" /> Copiado
+                  </>
+                ) : (
+                  <>
+                    <ClipboardCopy className="h-3.5 w-3.5" /> Copiar enlace
+                  </>
+                )}
+              </button>
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(
+                  `¡Hola! Te invitamos a activar tu acceso al portal de ${academyName} en NadoFlow. Entra aquí para activar tu cuenta:\n${generatedLink}`
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 transition"
+              >
+                <MessageCircle className="h-3.5 w-3.5" /> Enviar por WhatsApp
+              </a>
+            </div>
           </div>
           <p className="font-mono text-xs text-emerald-950 bg-white/80 rounded-lg p-2.5 border border-emerald-200 break-all">
             {generatedLink}
           </p>
           <p className="text-[11px] text-emerald-800">
-            El cliente definirá su propia contraseña al activar este enlace; nunca compartas ni fijes contraseñas manualmente.
+            Comparte este enlace directamente por WhatsApp o correo con el cliente. El cliente definirá su propia contraseña al activarlo.
           </p>
         </div>
       ) : null}
