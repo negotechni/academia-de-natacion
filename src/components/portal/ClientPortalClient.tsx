@@ -4,9 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  AlertTriangle,
   CalendarDays,
-  CheckCircle2,
   Clock,
   History,
   Info,
@@ -17,7 +15,6 @@ import {
   User,
   Users,
   Waves,
-  X,
 } from "lucide-react";
 import {
   clientBookClassAction,
@@ -48,7 +45,6 @@ import type {
   StudentPackage,
 } from "@/lib/types";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { ToastBanner } from "@/components/ui/ToastBanner";
 import { PwaInstallButton } from "@/components/pwa/PwaInstallButton";
 import { RememberAcademy } from "@/components/ui/RememberAcademy";
@@ -56,6 +52,7 @@ import {
   useViewMode,
   ViewModeToggle,
 } from "@/components/ui/ViewModeProvider";
+import { ClientBookingCalendar } from "./ClientBookingCalendar";
 import { APP_NAME } from "@/lib/brand";
 
 type PortalTab = "reservas" | "historial" | "perfil";
@@ -92,20 +89,11 @@ export function ClientPortalClient({
   const academyDisplayName = settings.academy_name || academy.name;
 
   const [tab, setTab] = useState<PortalTab>("reservas");
-  const [dateFilter, setDateFilter] = useState("");
   const [signingOut, setSigningOut] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
   } | null>(null);
-
-  // Booking / Cancel confirmation modals
-  const [confirmBook, setConfirmBook] = useState<ClientAvailableClass | null>(
-    null
-  );
-  const [confirmCancel, setConfirmCancel] =
-    useState<ClientAvailableClass | null>(null);
-  const [cancelReason, setCancelReason] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
 
   // Profile edit form
@@ -142,11 +130,6 @@ export function ClientPortalClient({
 
   const levelInfo = getLevelInfo(settings.swimming_levels, student.level_code);
 
-  const filteredClasses = useMemo(() => {
-    if (!dateFilter) return availableClasses;
-    return availableClasses.filter((c) => c.class_date === dateFilter);
-  }, [availableClasses, dateFilter]);
-
   const lateCancelPolicyText =
     settings.late_cancellation_action === "consume_credit"
       ? "consume el crédito de la clase"
@@ -164,39 +147,35 @@ export function ClientPortalClient({
     router.refresh();
   }
 
-  async function handleBookConfirm() {
-    if (!confirmBook) return;
+  async function handleBookClass(cls: ClientAvailableClass): Promise<boolean> {
     setActionBusy(true);
     setFeedback(null);
-    const res = await clientBookClassAction(confirmBook.id, student.id);
+    const res = await clientBookClassAction(cls.id, student.id);
     setActionBusy(false);
-    setConfirmBook(null);
     if (res.ok) {
       setFeedback({ type: "success", text: res.message ?? "Reserva confirmada." });
       router.refresh();
-    } else {
-      setFeedback({ type: "error", text: res.error ?? "No se pudo reservar." });
+      return true;
     }
+    setFeedback({ type: "error", text: res.error ?? "No se pudo reservar." });
+    return false;
   }
 
-  async function handleCancelConfirm() {
-    if (!confirmCancel) return;
+  async function handleCancelClass(
+    cls: ClientAvailableClass,
+    reason: string
+  ): Promise<boolean> {
     setActionBusy(true);
     setFeedback(null);
-    const res = await clientCancelBookingAction(
-      confirmCancel.id,
-      student.id,
-      cancelReason
-    );
+    const res = await clientCancelBookingAction(cls.id, student.id, reason);
     setActionBusy(false);
-    setConfirmCancel(null);
-    setCancelReason("");
     if (res.ok) {
       setFeedback({ type: "success", text: res.message ?? "Reserva cancelada." });
       router.refresh();
-    } else {
-      setFeedback({ type: "error", text: res.error ?? "No se pudo cancelar." });
+      return true;
     }
+    setFeedback({ type: "error", text: res.error ?? "No se pudo cancelar." });
+    return false;
   }
 
   async function handleSaveProfile(e: React.FormEvent) {
@@ -487,172 +466,16 @@ export function ClientPortalClient({
 
         {/* TAB 1: CALENDAR & BOOKINGS */}
         {tab === "reservas" ? (
-          <div className="space-y-4">
-            <div className="card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  Clases disponibles (próximos 60 días)
-                </h2>
-                <p className="text-xs text-slate-500">
-                  {settings.enforce_level_compatibility
-                    ? `Solo puedes reservar clases compatibles con tu nivel (${levelInfo.name}).`
-                    : "Elige una clase disponible para reservar o apuntarte a lista de espera."}
-                </p>
-              </div>
-              <div className="flex items-center gap-2 w-full sm:w-auto">
-                <input
-                  type="date"
-                  value={dateFilter}
-                  onChange={(e) => setDateFilter(e.target.value)}
-                  className="input-field py-2 text-xs w-full sm:w-44"
-                  aria-label="Filtrar por fecha"
-                />
-                {dateFilter ? (
-                  <button
-                    type="button"
-                    onClick={() => setDateFilter("")}
-                    className="btn-secondary text-xs py-2 px-3"
-                  >
-                    Ver todas
-                  </button>
-                ) : null}
-              </div>
-            </div>
-
-            {filteredClasses.length === 0 ? (
-              <EmptyState
-                icon={CalendarDays}
-                title="No hay clases disponibles en esta fecha"
-                description="Prueba seleccionando otra fecha o consulta con la academia sobre próximos horarios."
-              />
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {filteredClasses.map((cls) => {
-                  const clsLevel = getLevelInfo(
-                    settings.swimming_levels,
-                    cls.level_code
-                  );
-                  const spotsLeft = Math.max(0, cls.capacity - cls.enrolled_count);
-                  const isFull = spotsLeft === 0;
-                  const incompatibleLevel =
-                    settings.enforce_level_compatibility &&
-                    cls.level_code !== student.level_code;
-                  const isBooked = cls.my_status === "enrolled";
-                  const isWaitlisted = cls.my_status === "waitlisted";
-
-                  return (
-                    <div
-                      key={cls.id}
-                      className={`card p-5 flex flex-col justify-between gap-4 transition ${
-                        isBooked
-                          ? "border-emerald-300 bg-emerald-50/30"
-                          : isWaitlisted
-                            ? "border-amber-300 bg-amber-50/30"
-                            : ""
-                      }`}
-                    >
-                      <div className="space-y-2.5">
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <h3 className="font-bold text-slate-900">
-                              {cls.title}
-                            </h3>
-                            <p className="text-xs text-slate-600 mt-0.5">
-                              {formatDate(cls.class_date)} ·{" "}
-                              <strong>
-                                {formatTime(cls.start_time)} -{" "}
-                                {formatTime(cls.end_time)}
-                              </strong>{" "}
-                              ({cls.duration_minutes} min)
-                            </p>
-                          </div>
-                          {isBooked ? (
-                            <StatusBadge tone="emerald">
-                              <CheckCircle2 className="h-3 w-3" /> Reservada
-                            </StatusBadge>
-                          ) : isWaitlisted ? (
-                            <StatusBadge tone="amber">
-                              Espera #{cls.my_waitlist_position}
-                            </StatusBadge>
-                          ) : isFull ? (
-                            <StatusBadge tone="rose">Llena</StatusBadge>
-                          ) : (
-                            <StatusBadge tone="sky">
-                              {spotsLeft} cupo(s)
-                            </StatusBadge>
-                          )}
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                          <span
-                            className="inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-white"
-                            style={{ backgroundColor: clsLevel.color }}
-                          >
-                            {clsLevel.name}
-                          </span>
-                          <span>
-                            Instructor:{" "}
-                            <strong>{cls.instructor_name ?? "Por asignar"}</strong>
-                          </span>
-                          {cls.lane_or_pool ? (
-                            <span>· {cls.lane_or_pool}</span>
-                          ) : null}
-                        </div>
-
-                        {incompatibleLevel ? (
-                          <p className="text-[11px] text-amber-800 flex items-center gap-1">
-                            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                            Requiere nivel {clsLevel.name} (tu perfil es{" "}
-                            {levelInfo.name}).
-                          </p>
-                        ) : null}
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
-                        <span className="text-xs text-slate-500">
-                          Ocupación: {cls.enrolled_count}/{cls.capacity}
-                          {cls.waitlist_count > 0
-                            ? ` · ${cls.waitlist_count} en espera`
-                            : ""}
-                        </span>
-
-                        {isBooked || isWaitlisted ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setCancelReason("");
-                              setConfirmCancel(cls);
-                            }}
-                            className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
-                          >
-                            {isWaitlisted
-                              ? "Salir de espera"
-                              : "Cancelar reserva"}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={
-                              incompatibleLevel ||
-                              (isFull && !settings.enable_waitlist)
-                            }
-                            onClick={() => setConfirmBook(cls)}
-                            className="btn-primary text-xs py-1.5 px-3.5"
-                          >
-                            {isFull
-                              ? settings.enable_waitlist
-                                ? "Apuntarme a lista de espera"
-                                : "Sin cupo"
-                              : "Reservar clase"}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          <ClientBookingCalendar
+            classes={availableClasses}
+            student={student}
+            settings={settings}
+            levelInfo={levelInfo}
+            lateCancelPolicyText={lateCancelPolicyText}
+            actionBusy={actionBusy}
+            onBook={handleBookClass}
+            onCancel={handleCancelClass}
+          />
         ) : null}
 
         {/* TAB 2: HISTORY & BALANCE MOVEMENTS */}
@@ -873,148 +696,6 @@ export function ClientPortalClient({
           </form>
         ) : null}
       </main>
-
-      {/* MODAL: Confirm Booking (shows cancellation rule explicitly before confirming) */}
-      {confirmBook ? (
-        <div
-          className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-slate-900/50 p-3 sm:p-4 backdrop-blur-xs overflow-y-auto"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl border border-slate-200 space-y-4">
-            <div className="flex items-start justify-between">
-              <h3 className="text-base font-bold text-slate-900">
-                {confirmBook.enrolled_count >= confirmBook.capacity
-                  ? "Confirmar lista de espera"
-                  : "Confirmar reserva de clase"}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setConfirmBook(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs space-y-1">
-              <p className="font-bold text-slate-900 text-sm">
-                {confirmBook.title}
-              </p>
-              <p className="text-slate-600">
-                Alumno: <strong>{student.full_name}</strong>
-              </p>
-              <p className="text-slate-600">
-                Fecha: <strong>{formatDate(confirmBook.class_date)}</strong> ·{" "}
-                {formatTime(confirmBook.start_time)} -{" "}
-                {formatTime(confirmBook.end_time)} ({confirmBook.duration_minutes}{" "}
-                min)
-              </p>
-            </div>
-
-            <div className="rounded-xl bg-sky-50 border border-sky-200 p-3.5 text-xs text-sky-950 space-y-1">
-              <p className="font-bold">Política de cancelación de la academia:</p>
-              <p>
-                Puedes cancelar sin penalización hasta{" "}
-                <strong>{settings.cancellation_notice_hours} horas antes</strong>{" "}
-                (límite: {formatDateTime(confirmBook.cancel_deadline)}). Si
-                cancelas después del plazo, la regla configurada{" "}
-                <strong>{lateCancelPolicyText}</strong>.
-              </p>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setConfirmBook(null)}
-                disabled={actionBusy}
-                className="btn-secondary"
-              >
-                Volver
-              </button>
-              <button
-                type="button"
-                onClick={handleBookConfirm}
-                disabled={actionBusy}
-                className="btn-primary"
-              >
-                {actionBusy ? "Confirmando..." : "Confirmar"}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {/* MODAL: Confirm Cancellation */}
-      {confirmCancel ? (
-        <div
-          className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-slate-900/50 p-3 sm:p-4 backdrop-blur-xs overflow-y-auto"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl border border-slate-200 space-y-4">
-            <div className="flex items-start justify-between">
-              <h3 className="text-base font-bold text-slate-900">
-                Cancelar reserva — {confirmCancel.title}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setConfirmCancel(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {confirmCancel.my_status === "waitlisted" ? (
-              <p className="text-xs text-slate-600">
-                Salir de la lista de espera no afecta tu saldo.
-              </p>
-            ) : confirmCancel.can_cancel_on_time ? (
-              <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5 text-xs text-emerald-900">
-                <strong>Dentro del plazo permitido:</strong> tu cancelación no
-                tendrá penalización y conservarás tu saldo intacto.
-              </div>
-            ) : (
-              <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-900">
-                <strong>Fuera del plazo de {settings.cancellation_notice_hours} horas:</strong>{" "}
-                de acuerdo con la configuración de la academia, esta cancelación{" "}
-                <strong>{lateCancelPolicyText}</strong>.
-              </div>
-            )}
-
-            <div>
-              <label className="label-field">Motivo (opcional)</label>
-              <input
-                type="text"
-                value={cancelReason}
-                onChange={(e) => setCancelReason(e.target.value)}
-                placeholder="Ej. Contratiempo personal"
-                className="input-field"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setConfirmCancel(null)}
-                disabled={actionBusy}
-                className="btn-secondary"
-              >
-                Mantener reserva
-              </button>
-              <button
-                type="button"
-                onClick={handleCancelConfirm}
-                disabled={actionBusy}
-                className="btn-danger"
-              >
-                {actionBusy ? "Cancelando..." : "Sí, cancelar"}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
 
       {easyMode ? (
         <nav
