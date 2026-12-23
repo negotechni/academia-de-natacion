@@ -145,30 +145,9 @@ export async function POST(request: Request) {
   const invitedEmail = String(invitation.email ?? "").trim().toLowerCase();
   const cleanName = (fullNameInput || invitation.full_name || "").slice(0, 160);
 
-  const { error: createErr } = await admin.auth.admin.createUser({
-    email: invitedEmail,
-    password,
-    email_confirm: true,
-    user_metadata: {
-      full_name: cleanName,
-    },
-  });
-
-  if (!createErr) {
-    return NextResponse.json({ ok: true, email: invitedEmail }, { status: 200 });
-  }
-
-  if (!isAlreadyRegisteredError(createErr.message, createErr.code)) {
-    return NextResponse.json(
-      { error: createErr.message || "No se pudo crear tu cuenta." },
-      { status: 400 }
-    );
-  }
-
-  // Email already exists in auth.users.
-  // NEVER overwrite a confirmed account that already has a password.
-  // Allow completing activation ONLY if the user has no password yet (e.g. created by inviteUserByEmail)
-  // OR is a stuck unconfirmed signup that has never signed in.
+  // First check if this email already exists ONLY as a passwordless invited account
+  // (e.g. created via inviteUserByEmail) or a stuck unconfirmed signup that never signed in.
+  // NEVER returns a user ID for confirmed accounts that already have a password.
   const { data: pendingUserId } = await admin.rpc(
     "get_activatable_pending_user_id",
     { p_email: invitedEmail }
@@ -191,12 +170,37 @@ export async function POST(request: Request) {
       }
     );
 
-    if (!recoverErr) {
+    if (recoverErr) {
       return NextResponse.json(
-        { ok: true, email: invitedEmail, completedPendingAccount: true },
-        { status: 200 }
+        { error: recoverErr.message || "No se pudo completar la activación de tu cuenta." },
+        { status: 400 }
       );
     }
+
+    return NextResponse.json(
+      { ok: true, email: invitedEmail, completedPendingAccount: true },
+      { status: 200 }
+    );
+  }
+
+  const { error: createErr } = await admin.auth.admin.createUser({
+    email: invitedEmail,
+    password,
+    email_confirm: true,
+    user_metadata: {
+      full_name: cleanName,
+    },
+  });
+
+  if (!createErr) {
+    return NextResponse.json({ ok: true, email: invitedEmail }, { status: 200 });
+  }
+
+  if (!isAlreadyRegisteredError(createErr.message, createErr.code)) {
+    return NextResponse.json(
+      { error: createErr.message || "No se pudo crear tu cuenta." },
+      { status: 400 }
+    );
   }
 
   return NextResponse.json(
